@@ -1,0 +1,10 @@
+﻿docker :  Container fuelfare-release-web-1 Recreate 
+At line:1 char:1
++ docker compose -f $f up -d --no-build --no-deps --force-recreate web  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Container fuel...web-1 Recreate :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Container fuelfare-release-web-1 Recreated 
+ Container fuelfare-release-web-1 Starting 
+ Container fuelfare-release-web-1 Started 

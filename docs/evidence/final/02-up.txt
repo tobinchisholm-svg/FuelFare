@@ -1,0 +1,27 @@
+﻿docker :  Network fuelfare-release_default Creating 
+At line:1 char:1
++ docker compose -f $f up -d --no-build 2>&1 | Out-File -Encoding utf8  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ( Network fuelfa...fault Creating :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ Volume fuelfare-release_pgdata Creating 
+ Volume fuelfare-release_pgdata Creating 
+ Network fuelfare-release_default Creating 
+ Volume fuelfare-release_pgdata Created 
+ Volume fuelfare-release_pgdata Created 
+ Network fuelfare-release_default Created 
+ Network fuelfare-release_default Created 
+ Container fuelfare-release-db-1 Creating 
+ Container fuelfare-release-db-1 Created 
+ Container fuelfare-release-web-1 Creating 
+ Container fuelfare-release-web-1 Created 
+ Container fuelfare-release-db-1 Starting 
+ Container fuelfare-release-db-1 Started 
+ Container fuelfare-release-db-1 Waiting 
+ Container fuelfare-release-db-1 Healthy 
+ Container fuelfare-release-web-1 Starting 
+ Container fuelfare-release-web-1 Started 
+NAME                     IMAGE          COMMAND                  SERVICE   CREATED         STATUS                   PORTS
+fuelfare-release-db-1    postgres:16    "docker-entrypoint.sΓÇª"   db        6 seconds ago   Up 5 seconds (healthy)   5432/tcp
+fuelfare-release-web-1   fuelfare:1.0   "python manage.py ruΓÇª"   web       6 seconds ago   Up Less than a second    127.0.0.1:8000->8000/tcp

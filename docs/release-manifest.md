@@ -1,6 +1,6 @@
 # FuelFare Release Manifest — Final Release
 
-> Values marked **TODO** come from the final build and verification run in [evidence/final/README.md](evidence/final/README.md).
+> Results come from the final build and verification run on 2026-12-14 ([evidence/final/](evidence/final/README.md)). The release commit below is the application code commit; the evidence and this manifest were committed right after it.
 
 ## Release
 
@@ -8,10 +8,10 @@
 |---|---|
 | Application | FuelFare: Nova Scotia trip gas-cost planner (Django + PostgreSQL) |
 | Release | Final Project: Data-Driven Application, Professional Portfolio and Presentation |
-| Repository | **TODO** (URL of this repository) |
+| Repository | https://github.com/tobinchisholm-svg/FuelFare |
 | Final tag | `v1.0.0` (annotated) |
-| Release commit (Git SHA) | **TODO** |
-| Date | **TODO** |
+| Release commit (Git SHA) | `9d0bdead48a847b018cafb697fdaf38571219895`. All application code and configuration in `fuelfare:1.0` was built from this commit. The `v1.0.0` tag points to the commit right after it, which adds only the final evidence and this filled-in manifest. |
+| Date | 2026-12-14 |
 | Author | Tobin Chisholm |
 | Earlier milestones | Developed in https://github.com/tobinchisholm-svg/DBAS3200 (tags `milestone-1` – `milestone-3`) |
 
@@ -20,9 +20,9 @@
 | Item | Value |
 |---|---|
 | Image tag | `fuelfare:1.0` |
-| Image ID | **TODO** (`docker image inspect fuelfare:1.0 --format "{{.Id}}"`) |
+| Image ID | `sha256:fa184b3a765324b6b40f25f5b2aa12656306726ce3062b368f8773c51d3a4b4e` |
 | Base image | `python:3.12-slim` |
-| Archive | `fuelfare-image.tar`, **TODO** bytes. A new archive, separate from every earlier milestone export. |
+| Archive | `fuelfare-image.tar`, 56,349,184 bytes. A new archive, separate from every earlier milestone export. |
 | Build | `docker build -t fuelfare:1.0 .` |
 | Save | `docker save -o fuelfare-image.tar fuelfare:1.0` |
 | Load | `docker load -i fuelfare-image.tar` |
@@ -44,10 +44,10 @@
 | Component | Version |
 |---|---|
 | Python | 3.12 (`python:3.12-slim`) |
-| Django | 5.2.x (`Django>=5.2,<5.3`; **TODO** exact, from `python -m django --version`) |
+| Django | 5.2.20 (`Django>=5.2,<5.3`) |
 | psycopg | 3.x (`psycopg[binary]>=3.2,<4`) |
 | PostgreSQL | 16 (`postgres:16`) |
-| Docker / Compose | **TODO** (`docker version`, `docker compose version`) |
+| Docker / Compose | Docker 29.9.3, Docker Compose 5.7.0 |
 
 ## Migration status
 
@@ -58,9 +58,9 @@
 
 | Check | Result |
 |---|---|
-| `migrate` | **TODO** (all applied) |
-| `migrate --check` | **TODO** (no output, exit 0) |
-| `makemigrations --check --dry-run` | **TODO** (`No changes detected`) |
+| `migrate` | All applied on a new volume, including `fuelfare.0001` and `0002` |
+| `migrate --check` | Exit code 0 |
+| `makemigrations --check --dry-run` | `No changes detected` |
 
 ## Changes since Milestone 3
 
@@ -81,12 +81,12 @@ FuelFare's models, services, views, forms, tests and migrations are unchanged. T
 
 | Check | Result | Evidence |
 |---|---|---|
-| `docker load` | **TODO** `Loaded image: fuelfare:1.0` | `evidence/final/01-load.txt` |
-| `up -d --no-build` | **TODO** db healthy, web up | `evidence/final/02-up.txt` |
-| Image used, no source bind mount | **TODO** | `evidence/final/03-config.txt` |
-| `check`, migrations, seed | **TODO** | `evidence/final/04-checks.txt` |
-| Automated tests | **TODO** (15 tests OK) | `evidence/final/05-tests.txt` |
-| Persistence: web recreated, db kept | **TODO** web ID before → after, db ID unchanged, counts and marker trip unchanged | `evidence/final/06`–`08` |
+| `docker load` | `Loaded image: fuelfare:1.0` (local tag removed first) | `evidence/final/01-load.txt` |
+| `up -d --no-build` | New network and volume `fuelfare-release_pgdata`; db `(healthy)`, web `Up` on `127.0.0.1:8000` | `evidence/final/02-up.txt` |
+| Image used, no source bind mount | Images `postgres:16` and `fuelfare:1.0`; web container mounts `[]` (none) | `evidence/final/03-config.txt` |
+| `check`, migrations, seed | No issues; all migrations applied; no drift; seed loaded (3 trips, 2 garage, 4 vehicles, 9 prices) | `evidence/final/04-checks.txt` |
+| Automated tests | `Ran 15 tests ... OK` inside the release image | `evidence/final/05-tests.txt` |
+| Persistence: web recreated, db kept | Web `2c9e11425f88` → `f5b2894e1553` (recreated); db `b793fde6d71a` unchanged; Trips 3 / Garage 2 with the same trip names before and after | `evidence/final/06`–`08` |
 
 ## Automated tests
 

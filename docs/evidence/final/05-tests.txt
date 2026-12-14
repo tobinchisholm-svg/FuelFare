@@ -1,0 +1,58 @@
+﻿Found 15 test(s).
+docker : Creating test database for alias 'default' ('test_fuelfare_db')...
+At line:1 char:5
++ & { docker compose -f $f exec web python manage.py test -v 2
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Creating test d...uelfare_db')...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Operations to perform:
+  Synchronize unmigrated apps: messages, staticfiles
+  Apply all migrations: admin, auth, contenttypes, fuelfare, sessions
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying fuelfare.0001_initial... OK
+  Applying fuelfare.0002_remove_garagevehicle_garage_tank_above_0_and_more... OK
+  Applying sessions.0001_initial... OK
+System check identified no issues (0 silenced).
+test_deleting_trip_deletes_its_stops (fuelfare.tests.ExtraTests.test_deleting_trip_deletes_its_stops) ... ok
+test_other_driver_cannot_see_my_trip (fuelfare.tests.ExtraTests.test_other_driver_cannot_see_my_trip) ... ok
+test_same_car_cannot_be_added_to_garage_twice (fuelfare.tests.ExtraTests.test_same_car_cannot_be_added_to_garage_twice) ... ok
+test_vehicle_used_by_a_trip_cannot_be_deleted (fuelfare.tests.ExtraTests.test_vehicle_used_by_a_trip_cannot_be_deleted) ... ok
+test_authorized_driver_can_view_own_trip (fuelfare.tests.Milestone3Tests.test_authorized_driver_can_view_own_trip) ... ok
+test_database_blocks_duplicate_garage_entry (fuelfare.tests.Milestone3Tests.test_database_blocks_duplicate_garage_entry) ... ok
+test_regression_update_trip_reads_tank_from_vehicle (fuelfare.tests.Milestone3Tests.test_regression_update_trip_reads_tank_from_vehicle)
+Defect 1: update_trip crashed with AttributeError after tank_litres moved to Vehicle. ... ok
+test_rejected_edit_leaves_trip_unchanged (fuelfare.tests.Milestone3Tests.test_rejected_edit_leaves_trip_unchanged) ... ok
+test_service_rejects_unknown_zone (fuelfare.tests.Milestone3Tests.test_service_rejects_unknown_zone) ... ok
+test_1_create_trip_through_form (fuelfare.tests.RequiredBehaviourTests.test_1_create_trip_through_form) ... ok
+test_2_vehicle_search_filters_by_make (fuelfare.tests.RequiredBehaviourTests.test_2_vehicle_search_filters_by_make) ... ok
+test_3_missing_destination_is_rejected (fuelfare.tests.RequiredBehaviourTests.test_3_missing_destination_is_rejected) ... ok
+test_4_starting_fuel_over_tank_is_rejected (fuelfare.tests.RequiredBehaviourTests.test_4_starting_fuel_over_tank_is_rejected) ... ok
+test_5_trip_and_stops_save_together (fuelfare.tests.RequiredBehaviourTests.test_5_trip_and_stops_save_together) ... ok
+test_6_failed_stop_rolls_back_the_whole_trip (fuelfare.tests.RequiredBehaviourTests.test_6_failed_stop_rolls_back_the_whole_trip) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 1.932s
+
+OK
+Destroying test database for alias 'default' ('test_fuelfare_db')...

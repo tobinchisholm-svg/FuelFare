@@ -1,0 +1,6 @@
+﻿2c9e11425f88d9e95e3de7b5fd42464da647eba8b6bb0696702e60df2aab2da6
+b793fde6d71a750cb0293836d450d4ceae0501d25bfee22fe178fe5742a31105
+14 objects imported automatically (use -v 2 for details).
+
+Trips: 3 Garage: 2
+['Sydney job site', 'StFX visit', 'Weekend in Halifax']
