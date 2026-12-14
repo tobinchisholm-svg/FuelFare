@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ trip }} — FuelFare{% endblock %}
+{% block content %}
+<h2>{{ trip }}</h2>
+{% if trip.description %}<p>{{ trip.description }}</p>{% endif %}
+<p>Route: {{ trip.start_location }} to {{ trip.destination }}{% if trip.is_round_trip %} and back{% endif %}</p>
+<p>Date: {{ trip.trip_date }}</p>
+<p>Vehicle: {{ trip.vehicle }} ({{ trip.vehicle.fuel_type }})</p>
+<p>Starting zone: {{ trip.zone }}</p>
+<p>One-way distance: {{ trip.distance_km }} km</p>
+<p>Fuel used: {{ trip.litres_used }} L</p>
+<p>Gas price at the time: ${{ trip.price_per_litre }}/L</p>
+<p>Total cost: ${{ trip.total_cost }}</p>
+<p><a href="{% url 'trip-update' trip.pk %}">Edit</a></p>
+<p><a href="{% url 'trip-delete' trip.pk %}">Delete</a></p>
+<p><a href="{% url 'trip-list' %}">Back to my trips</a></p>
+{% endblock %}

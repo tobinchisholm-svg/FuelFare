@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Remove vehicle — FuelFare{% endblock %}
+{% block content %}
+<h2>Remove {{ car }} from your garage?</h2>
+<p>Your saved trips with this vehicle won't be deleted.</p>
+<form method="post">
+  {% csrf_token %}
+  <button type="submit">Yes, remove</button>
+  <a href="{% url 'garage-list' %}">Cancel</a>
+</form>
+{% endblock %}

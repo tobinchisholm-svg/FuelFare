@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}My garage — FuelFare{% endblock %}
+{% block content %}
+<h2>My garage</h2>
+<p><a href="{% url 'vehicle-search' %}">Add a vehicle</a></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Nickname</th>
+      <th>Vehicle</th>
+      <th>Fuel</th>
+      <th>Tank</th>
+      <th>Trips</th>
+      <th>Litres used</th>
+      <th>Total spent</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for car in garage %}
+      <tr>
+        <td>{{ car.nickname|default:"—" }}</td>
+        <td>{{ car.vehicle }}</td>
+        <td>{{ car.vehicle.fuel_type }}</td>
+        <td>{% if car.vehicle.tank_litres %}{{ car.vehicle.tank_litres }} L{% else %}Unknown{% endif %}</td>
+        <td>{{ car.trip_count }}</td>
+        <td>{{ car.total_litres|default:0 }} L</td>
+        <td>${{ car.total_spent|default:"0.00" }}</td>
+        <td>
+          <a href="{% url 'garage-update' car.pk %}">Edit</a>
+          <a href="{% url 'garage-delete' car.pk %}">Remove</a>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="8">Your garage is empty.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<p>All trips: {{ totals.trip_count }}, total spent ${{ totals.total_spent|default:"0.00" }}</p>
+{% endblock %}

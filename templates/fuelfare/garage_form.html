@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Edit nickname — FuelFare{% endblock %}
+{% block content %}
+<h2>Edit {{ car.vehicle }}</h2>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Save</button>
+  <a href="{% url 'garage-list' %}">Cancel</a>
+</form>
+{% endblock %}

@@ -1,0 +1,367 @@
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+
+# FuelType
+# What it is: a kind of fuel, such as Regular, Premium, or Diesel.
+# What it does: links each vehicle to the fuel it uses, and lets gas prices be
+# stored separately for each fuel.
+# Rules: each fuel type name can only exist once.
+class FuelType(models.Model):
+    name = models.CharField(max_length=30, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+# Vehicle
+# What it is: one vehicle in the shared catalogue, loaded from Natural
+# Resources Canada's fuel consumption data.
+# What it does: supplies the fuel ratings used in trip calculations. 
+# The combined rating (L/100 km) is the one used for trip fuel use and range.
+# tank_litres is the fuel tank size, used for gas stops and rule 12.
+# Rules: each exact vehicle configuration can only exist once, and all fuel
+# ratings must be above 0. A vehicle can't be deleted while a garage entry or
+# trip uses it.
+class Vehicle(models.Model):
+    fuel_type = models.ForeignKey(
+        FuelType,
+        on_delete=models.PROTECT,
+        related_name="vehicles",
+    )
+    year = models.PositiveSmallIntegerField()
+    make = models.CharField(max_length=50)
+    model = models.CharField(max_length=80)
+    engine_litres = models.DecimalField(max_digits=3, decimal_places=1)
+    cylinders = models.PositiveSmallIntegerField()
+    transmission = models.CharField(max_length=20)
+    city_l_100km = models.DecimalField(max_digits=4, decimal_places=1)
+    highway_l_100km = models.DecimalField(max_digits=4, decimal_places=1)
+    combined_l_100km = models.DecimalField(max_digits=4, decimal_places=1)
+    tank_litres = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
+
+
+    
+
+    class Meta:
+        ordering = ["-year", "make", "model"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "year",
+                    "make",
+                    "model",
+                    "engine_litres",
+                    "cylinders",
+                    "transmission",
+                    "fuel_type",
+                ],
+                name="unique_vehicle_configuration",
+            ),
+            models.CheckConstraint(
+                condition=Q(city_l_100km__gt=0),
+                name="vehicle_city_rating_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(highway_l_100km__gt=0),
+                name="vehicle_highway_rating_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(combined_l_100km__gt=0),
+                name="vehicle_combined_rating_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(tank_litres__gt=0),
+                name="vehicle_tank_above_0",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.year} {self.make} {self.model} {self.engine_litres}L"
+
+
+# PriceZone
+# What it is: a gas pricing zone, such as NS Zone 1.
+# What it does: groups the areas that share the same regulated gas prices.
+# Trips, gas prices, and fuel stops all point to a zone.
+# Rules: each zone name can only exist once.
+class PriceZone(models.Model):
+    name = models.CharField(max_length=60, unique=True)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+# ZoneArea
+# What it is: a county or community that belongs to a price zone.
+# What it does: lets the app work out which zone a location is in, so it can
+# price a trip's starting point and each suggested gas station. A community is
+# only needed for counties that are split between zones.
+# Rules: each province, county, and community combination can only exist once.
+class ZoneArea(models.Model):
+    zone = models.ForeignKey(
+        PriceZone,
+        on_delete=models.PROTECT,
+        related_name="areas",
+    )
+    province = models.CharField(max_length=2, default="NS")
+    county = models.CharField(max_length=60)
+    # A blank community means the area covers the whole county.
+    community = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        ordering = ["province", "county", "community"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["province", "county", "community"],
+                name="unique_zone_area",
+            ),
+        ]
+
+    def __str__(self):
+        area = f"{self.community}, {self.county}" if self.community else self.county
+        return f"{area}, {self.province}"
+
+
+# GasPrice
+# What it is: the regulated maximum price for one fuel type, in one zone, for
+# one week.
+# What it does: provides the prices used for trip costs, gas stop suggestions,
+# and the cost-today comparison. "source" records whether the price was typed
+# in by an admin or imported automatically.
+# Rules: only one price per zone, fuel type, and week. The price must be above
+# 0, and source must be manual or import.
+class GasPrice(models.Model):
+    class Source(models.TextChoices):
+        MANUAL = "manual", "Manual"
+        IMPORT = "import", "Import"
+
+    zone = models.ForeignKey(
+        PriceZone,
+        on_delete=models.PROTECT,
+        related_name="gas_prices",
+    )
+    fuel_type = models.ForeignKey(
+        FuelType,
+        on_delete=models.PROTECT,
+        related_name="gas_prices",
+    )
+    week_start = models.DateField()
+    # Stores the regulated maximum price for the zone and fuel type.
+    price_per_litre = models.DecimalField(max_digits=5, decimal_places=3)
+    source = models.CharField(
+        max_length=10,
+        choices=Source.choices,
+        default=Source.MANUAL,
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-week_start", "zone", "fuel_type"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["zone", "fuel_type", "week_start"],
+                name="unique_gas_price_per_week",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_per_litre__gt=0),
+                name="gas_price_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(source__in=["manual", "import"]),
+                name="gas_price_valid_source",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.zone} {self.fuel_type} ({self.week_start}): "
+            f"${self.price_per_litre}/L"
+        )
+
+
+# GarageVehicle
+# What it is: a vehicle that a driver has saved to their own garage.
+# What it does: connects drivers to catalogue vehicles, and stores the
+# driver's nickname for each one.
+# Rules: a driver can only save the same vehicle once. Deleting a driver
+# removes their garage.
+class GarageVehicle(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="garage_vehicles",
+    )
+    vehicle = models.ForeignKey(
+        Vehicle,
+        on_delete=models.PROTECT,
+        related_name="garage_entries",
+    )
+    nickname = models.CharField(max_length=40, blank=True)
+
+
+    class Meta:
+        ordering = ["user", "nickname"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "vehicle"],
+                name="unique_garage_vehicle_per_user",
+            ),
+
+        ]
+
+    def __str__(self):
+        return self.nickname or str(self.vehicle)
+
+
+# Trip
+# What it is: a trip that a driver has saved.
+# What it does: stores the route, vehicle, starting zone, passengers, and the
+# driver's description of the trip. It also keeps the price, litres, and total
+# cost from when the trip was calculated, so past trips show what they
+# originally cost. The cost today is worked out when the trip is viewed.
+# Rules: distance, price, litres, and total cost must be above 0, there must be
+# at least 1 person, and starting fuel can't be negative. Deleting a driver
+# removes their trips.
+class Trip(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="trips",
+    )
+    vehicle = models.ForeignKey(
+        Vehicle,
+        on_delete=models.PROTECT,
+        related_name="trips",
+    )
+    zone = models.ForeignKey(
+        PriceZone,
+        on_delete=models.PROTECT,
+        related_name="trips",
+        help_text="Starting zone used for the full-trip cost.",
+    )
+    name = models.CharField(max_length=60, blank=True)
+    description = models.TextField(blank=True)
+    start_location = models.CharField(max_length=200)
+    destination = models.CharField(max_length=200)
+    distance_km = models.DecimalField(
+        max_digits=7,
+        decimal_places=1,
+        help_text="One-way distance in kilometres.",
+    )
+    is_round_trip = models.BooleanField(default=False)
+    people_count = models.PositiveSmallIntegerField(default=1)
+    starting_fuel_litres = models.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
+    # These values are copied when calculated so later price changes
+    # do not alter the driver's trip history.
+    price_per_litre = models.DecimalField(max_digits=5, decimal_places=3)
+    litres_used = models.DecimalField(max_digits=7, decimal_places=2)
+    total_cost = models.DecimalField(max_digits=8, decimal_places=2)
+    trip_date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-trip_date", "-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(distance_km__gt=0),
+                name="trip_distance_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(people_count__gte=1),
+                name="trip_people_at_least_1",
+            ),
+            models.CheckConstraint(
+                condition=Q(starting_fuel_litres__gte=0),
+                name="trip_starting_fuel_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_per_litre__gt=0),
+                name="trip_price_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(litres_used__gt=0),
+                name="trip_litres_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(total_cost__gt=0),
+                name="trip_total_cost_above_0",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name or f"{self.start_location} to {self.destination}"
+
+
+# TripFuelStop
+# What it is: a gas stop that a driver selected for a saved trip.
+# What it does: records the station, how far along the route it is, the order
+# of the stop, how much gas to buy, and the price when it was selected. Each
+# stop has its own zone because a trip can cross into other price zones.
+# Rules: stop numbers start at 1 and can't repeat within a trip, litres and
+# price must be above 0, and the distance can't be negative. Deleting a trip
+# removes its stops.
+class TripFuelStop(models.Model):
+    trip = models.ForeignKey(
+        Trip,
+        on_delete=models.CASCADE,
+        related_name="fuel_stops",
+    )
+    zone = models.ForeignKey(
+        PriceZone,
+        on_delete=models.PROTECT,
+        related_name="fuel_stops",
+    )
+    stop_order = models.PositiveSmallIntegerField()
+    station_name = models.CharField(max_length=120)
+    address = models.CharField(max_length=200)
+    km_from_start = models.DecimalField(max_digits=7, decimal_places=1)
+    litres_to_buy = models.DecimalField(max_digits=6, decimal_places=2)
+    # Copied when selected so the saved stop keeps its original price.
+    price_per_litre = models.DecimalField(max_digits=5, decimal_places=3)
+
+    class Meta:
+        ordering = ["trip", "stop_order"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["trip", "stop_order"],
+                name="unique_stop_order_per_trip",
+            ),
+            models.CheckConstraint(
+                condition=Q(stop_order__gte=1),
+                name="stop_order_at_least_1",
+            ),
+            models.CheckConstraint(
+                condition=Q(km_from_start__gte=0),
+                name="stop_km_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(litres_to_buy__gt=0),
+                name="stop_litres_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_per_litre__gt=0),
+                name="stop_price_above_0",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Stop {self.stop_order}: {self.station_name}"

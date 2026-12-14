@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}FuelFare — Home{% endblock %}
+{% block content %}
+<h2>Welcome to FuelFare</h2>
+<p>FuelFare calculates what a trip in Nova Scotia will cost in gas, based on your vehicle and the current gas price in your zone.</p>
+
+<h3>Demo logins</h3>
+<p>Run <code>seed_fuelfare</code> to create two sample drivers. Their password is the <code>FUELFARE_DEMO_PASSWORD</code> value in your <code>.env</code>.</p>
+<ul>
+  <li><strong>sample_driver</strong>: owns StFX visit and Weekend in Halifax</li>
+  <li><strong>sample_commuter</strong>: owns Sydney job site, to test that drivers can't see each other's trips</li>
+</ul>
+
+<h3>What to try</h3>
+<table>
+  <thead>
+    <tr><th>Feature</th><th>Requirement</th><th>Where</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Search vehicles, sorted by cost per 100 km</td><td>B1</td><td><a href="{% url 'vehicle-search' %}">Find a vehicle</a></td></tr>
+    <tr><td>Add a vehicle to your garage (adding twice is rejected)</td><td>E</td><td><a href="{% url 'vehicle-search' %}">Find a vehicle</a></td></tr>
+    <tr><td>Trips and spending per vehicle</td><td>B2</td><td><a href="{% url 'garage-list' %}">My garage</a></td></tr>
+    <tr><td>List, view, edit, and delete trips</td><td>A</td><td><a href="{% url 'trip-list' %}">My trips</a></td></tr>
+    <tr><td>Plan a trip (try starting fuel over the tank size, or a start of "Truro")</td><td>A, C</td><td><a href="{% url 'trip-create' %}">Plan a trip</a></td></tr>
+  </tbody>
+</table>
+{% endblock %}
+
+<!-- this is just a testing homepage so it easier to look over when davis is grading this is not finihsed or how i want anything layed out at is 100% ai i just needed it to flow better so davis didnt have to type links each time he needed to go to a diffrent screen.-->

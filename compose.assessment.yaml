@@ -1,0 +1,39 @@
+# FuelFare release deployment
+# Runs the exported image fuelfare:1.0 without building and without a
+# source bind mount. Requires a local .env created from .env.example.
+#
+#   docker load -i fuelfare-image.tar
+#   docker compose -f compose.assessment.yaml up -d --no-build
+
+name: fuelfare-release
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    image: fuelfare:1.0
+    pull_policy: never
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: python manage.py runserver 0.0.0.0:8000
+
+volumes:
+  pgdata:

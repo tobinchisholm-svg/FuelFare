@@ -1,0 +1,31 @@
+# Version control
+.git/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Secrets (keep the safe template)
+.env
+.env.*
+!.env.example
+
+# Local databases and logs
+*.sqlite3
+*.log
+
+# Archives, including exported Docker images
+*.tar
+*.tar.gz
+*.zip
+
+# Generated files
+media/
+staticfiles/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,242 @@
+from datetime import date
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
+from django.test import TestCase
+from django.urls import reverse
+
+from .models import (
+    FuelType,
+    GarageVehicle,
+    GasPrice,
+    PriceZone,
+    Trip,
+    TripFuelStop,
+    Vehicle,
+    ZoneArea,
+)
+from .services import (
+    GarageError,
+    TripSaveError,
+    add_to_garage,
+    find_zone,
+    save_trip_with_stops,
+    update_trip,
+)
+
+
+class FuelFareTestCase(TestCase):
+    """Synthetic data shared by every test."""
+
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.driver = User.objects.create_user("driver", password="test-pass-123")
+        cls.other = User.objects.create_user("other", password="test-pass-123")
+
+        regular = FuelType.objects.create(name="Regular")
+        cls.zone5 = PriceZone.objects.create(name="NS Zone 5")
+        ZoneArea.objects.create(zone=cls.zone5, county="Inverness", community="Port Hawkesbury")
+        GasPrice.objects.create(
+            zone=cls.zone5,
+            fuel_type=regular,
+            week_start=date(2026, 11, 6),
+            price_per_litre=Decimal("1.591"),
+        )
+
+        vehicle_info = dict(
+            fuel_type=regular, cylinders=4, city_l_100km=Decimal("8.5"),
+            highway_l_100km=Decimal("6.4"),
+        )
+        cls.civic = Vehicle.objects.create(
+            year=2015, make="Honda", model="Civic", engine_litres=Decimal("1.8"),
+            transmission="A5", combined_l_100km=Decimal("7.6"),
+            tank_litres=Decimal("50.0"), **vehicle_info,
+        )
+        cls.corolla = Vehicle.objects.create(
+            year=2019, make="Toyota", model="Corolla", engine_litres=Decimal("1.8"),
+            transmission="AV", combined_l_100km=Decimal("6.9"),
+            tank_litres=Decimal("50.0"), **vehicle_info,
+        )
+
+    def trip_form(self, **changes):
+        data = {
+            "name": "Weekend in Halifax",
+            "description": "",
+            "vehicle": self.civic.pk,
+            "start_location": "Port Hawkesbury, NS",
+            "destination": "Halifax, NS",
+            "distance_km": "270",
+            "is_round_trip": "on",
+            "people_count": "2",
+            "starting_fuel_litres": "18",
+            "trip_date": "2026-12-08",
+        }
+        data.update(changes)
+        return data
+
+    def trip_values(self, **changes):
+        values = dict(
+            user=self.driver, vehicle=self.civic, zone=self.zone5,
+            start_location="Port Hawkesbury, NS", destination="Antigonish, NS",
+            distance_km="58", trip_date=date(2026, 12, 8),
+        )
+        values.update(changes)
+        return values
+
+    def stop(self, **changes):
+        values = dict(
+            zone=self.zone5, station_name="Sample Station", address="Main Street",
+            km_from_start=Decimal("10.0"), litres_to_buy=Decimal("20.00"),
+            price_per_litre=Decimal("1.591"),
+        )
+        values.update(changes)
+        return values
+
+
+class RequiredBehaviourTests(FuelFareTestCase):
+    """The six behaviours Requirement F asks for."""
+
+    def setUp(self):
+        self.client.login(username="driver", password="test-pass-123")
+
+    def test_1_create_trip_through_form(self):
+        response = self.client.post(reverse("trip-create"), self.trip_form())
+
+        trip = Trip.objects.get(name="Weekend in Halifax")
+        self.assertRedirects(response, reverse("trip-detail", args=[trip.pk]))
+        self.assertEqual(trip.user, self.driver)
+        self.assertEqual(trip.zone, self.zone5)
+        # 270 km x 2 = 540 km x 7.6 L/100 km = 41.04 L x $1.591 = $65.29
+        self.assertEqual(trip.litres_used, Decimal("41.04"))
+        self.assertEqual(trip.total_cost, Decimal("65.29"))
+
+    def test_2_vehicle_search_filters_by_make(self):
+        response = self.client.get(reverse("vehicle-search"), {"make": "Honda"})
+
+        self.assertEqual(list(response.context["vehicles"]), [self.civic])
+
+    def test_3_missing_destination_is_rejected(self):
+        response = self.client.post(reverse("trip-create"), self.trip_form(destination=""))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors["destination"])
+        self.assertFalse(Trip.objects.exists())
+
+    def test_4_starting_fuel_over_tank_is_rejected(self):
+        response = self.client.post(
+            reverse("trip-create"), self.trip_form(starting_fuel_litres="60")
+        )
+
+        self.assertContains(response, "50.0 L tank")
+        self.assertFalse(Trip.objects.exists())
+
+    def test_5_trip_and_stops_save_together(self):
+        trip = save_trip_with_stops(
+            **self.trip_values(),
+            stops=[self.stop(), self.stop(km_from_start=Decimal("40.0"))],
+        )
+
+        self.assertEqual(Trip.objects.count(), 1)
+        self.assertEqual(
+            list(trip.fuel_stops.values_list("stop_order", flat=True)), [1, 2]
+        )
+
+    def test_6_failed_stop_rolls_back_the_whole_trip(self):
+        trips_before = Trip.objects.count()
+        stops_before = TripFuelStop.objects.count()
+
+        # The second stop breaks the "litres above 0" constraint.
+        with self.assertRaises(IntegrityError):
+            save_trip_with_stops(
+                **self.trip_values(),
+                stops=[self.stop(), self.stop(litres_to_buy=Decimal("0"))],
+            )
+
+        self.assertEqual(Trip.objects.count(), trips_before)
+        self.assertEqual(TripFuelStop.objects.count(), stops_before)
+
+
+class ExtraTests(FuelFareTestCase):
+    """Deletion, protection, access, and concurrency checks."""
+
+    def test_other_driver_cannot_see_my_trip(self):
+        trip = save_trip_with_stops(**self.trip_values())
+        self.client.login(username="other", password="test-pass-123")
+
+        response = self.client.get(reverse("trip-detail", args=[trip.pk]))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_vehicle_used_by_a_trip_cannot_be_deleted(self):
+        save_trip_with_stops(**self.trip_values())
+
+        with self.assertRaises(ProtectedError):
+            self.civic.delete()
+
+    def test_deleting_trip_deletes_its_stops(self):
+        trip = save_trip_with_stops(**self.trip_values(), stops=[self.stop()])
+        self.client.login(username="driver", password="test-pass-123")
+
+        self.client.post(reverse("trip-delete", args=[trip.pk]))
+
+        self.assertFalse(Trip.objects.filter(pk=trip.pk).exists())
+        self.assertFalse(TripFuelStop.objects.filter(trip_id=trip.pk).exists())
+
+    def test_same_car_cannot_be_added_to_garage_twice(self):
+        add_to_garage(self.driver, self.corolla)
+
+        with self.assertRaises(GarageError):
+            add_to_garage(self.driver, self.corolla)
+        self.assertEqual(
+            GarageVehicle.objects.filter(user=self.driver, vehicle=self.corolla).count(), 1
+        )
+
+
+class Milestone3Tests(FuelFareTestCase):
+    """Authorization, constraints, unchanged state, and regression."""
+
+    def test_authorized_driver_can_view_own_trip(self):
+        trip = save_trip_with_stops(**self.trip_values(name="My trip"))
+        self.client.login(username="driver", password="test-pass-123")
+
+        response = self.client.get(reverse("trip-detail", args=[trip.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "My trip")
+
+    def test_database_blocks_duplicate_garage_entry(self):
+        GarageVehicle.objects.create(user=self.driver, vehicle=self.civic)
+
+        # Skip the service: PostgreSQL's unique constraint must still stop it.
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            GarageVehicle.objects.create(user=self.driver, vehicle=self.civic)
+
+    def test_service_rejects_unknown_zone(self):
+        with self.assertRaises(TripSaveError):
+            find_zone("Truro, NS")
+
+    def test_rejected_edit_leaves_trip_unchanged(self):
+        trip = save_trip_with_stops(**self.trip_values())
+        before = (trip.distance_km, trip.starting_fuel_litres, trip.total_cost)
+        self.client.login(username="driver", password="test-pass-123")
+
+        response = self.client.post(
+            reverse("trip-update", args=[trip.pk]),
+            self.trip_form(distance_km="500", starting_fuel_litres="60"),
+        )
+
+        self.assertContains(response, "50.0 L tank")
+        trip.refresh_from_db()
+        after = (trip.distance_km, trip.starting_fuel_litres, trip.total_cost)
+        self.assertEqual(after, before)
+
+    def test_regression_update_trip_reads_tank_from_vehicle(self):
+        """Defect 1: update_trip crashed with AttributeError after tank_litres moved to Vehicle."""
+        trip = save_trip_with_stops(**self.trip_values())
+        trip.starting_fuel_litres = Decimal("60")
+
+        with self.assertRaises(TripSaveError):
+            update_trip(trip)

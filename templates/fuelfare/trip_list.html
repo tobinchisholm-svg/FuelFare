@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}My trips — FuelFare{% endblock %}
+{% block content %}
+<h2>My trips</h2>
+<p><a href="{% url 'trip-create' %}">Plan a trip</a></p>
+{% for trip in trips %}
+  <article>
+    <h3><a href="{% url 'trip-detail' trip.pk %}">{{ trip }}</a></h3>
+    <p>{{ trip.start_location }} to {{ trip.destination }}</p>
+    <p>Date: {{ trip.trip_date }}</p>
+    <p>Vehicle: {{ trip.vehicle }}</p>
+    <p>Total cost: ${{ trip.total_cost }}</p>
+  </article>
+{% empty %}
+  <p>No trips yet.</p>
+{% endfor %}
+{% endblock %}

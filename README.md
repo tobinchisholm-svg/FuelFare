@@ -1,0 +1,220 @@
+# FuelFare
+
+FuelFare is a web app that works out what a car trip in Nova Scotia will cost in gas. A driver picks a vehicle from a catalogue, saves it to their garage, and plans trips. FuelFare finds the price zone the trip starts in, looks up the regulated gas price for that zone and fuel type, and calculates the litres used and the total cost. Each saved trip keeps the price from the day it was planned, so a driver's history doesn't change when prices change.
+
+FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as two Docker Compose services and is delivered as a prebuilt image archive.
+
+> Final Project for DBAS 3200 (Data-Driven Application Development), NSCC, Fall 2026, by Tobin Chisholm.
+
+---
+
+## Contents
+
+1. [Features](#features)
+2. [Prerequisites](#prerequisites)
+3. [Safe configuration](#safe-configuration)
+4. [Setup and startup (release image)](#setup-and-startup-release-image)
+5. [Seed data](#seed-data)
+6. [Usage](#usage)
+7. [Tests](#tests)
+8. [Troubleshooting](#troubleshooting)
+9. [Shutdown](#shutdown)
+10. [Limitations](#limitations)
+11. [Development stack](#development-stack-build-from-source)
+12. [Repository layout](#repository-layout)
+13. [Documentation index](#documentation-index)
+
+---
+
+## Features
+
+| Feature | Where | Notes |
+|---|---|---|
+| Vehicle search | `/vehicles/` | Filter by year, make, model and engine size. Results are sorted by gas cost per 100 km in the chosen price zone. No login needed. |
+| Garage | `/garage/` | Save catalogue vehicles under a nickname. Shows trips, litres and spending per vehicle. Adding the same vehicle twice is rejected. |
+| Trip planning | `/trips/new/` | Finds the price zone from the start location, prices the trip and saves it. Round trips double the distance. |
+| Trip history | `/trips/` | List, view, edit and delete your own trips. Changing the route recalculates the zone, price and cost. |
+| Ownership | All driver pages | Drivers must log in and can only see or change their own trips and garage. Anyone else's records return 404. |
+| Data integrity | Database | Unique and check constraints, protected foreign keys, and transactions back up every business rule. |
+
+## Prerequisites
+
+| Requirement | Version / notes |
+|---|---|
+| Docker Desktop | With Docker Compose v2. On Windows, use the WSL 2 backend. Must be running before you start. |
+| Image archive | `fuelfare-image.tar` (supplied separately; it isn't committed to Git) |
+| Free port | `127.0.0.1:8000` |
+| Shell | PowerShell examples are shown below. Bash works too. |
+
+The release stack doesn't need Python, Django, or a copy of the source on the host.
+
+Built and tested on Windows 11 with Docker Desktop (WSL 2), `linux/amd64`.
+
+## Safe configuration
+
+All settings and secrets come from a local `.env` file, which Git ignores. Copy the template and fill in your own values:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+| Variable | Purpose | Example / guidance |
+|---|---|---|
+| `DJANGO_DEBUG` | `1` turns on debug pages | `1` for local assessment only |
+| `DJANGO_ALLOWED_HOSTS` | Hosts Django will answer | `localhost,127.0.0.1` |
+| `DJANGO_SECRET_KEY` | Django secret (see Limitations) | A long random string |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Database name and login | `fuelfare_db` / `fuelfare_user` / your own password |
+| `POSTGRES_HOST` / `POSTGRES_PORT` | Where Django finds PostgreSQL | `db` / `5432` (the Compose service, not `localhost`) |
+| `FUELFARE_DEMO_PASSWORD` | Password given to the seeded demo drivers | Choose your own value |
+
+Rules:
+- Never commit `.env`, real passwords or real personal data.
+- PostgreSQL reads `POSTGRES_USER` and `POSTGRES_PASSWORD` only when it **first creates** an empty volume. Changing them later doesn't change the existing database login. See the [operations guide](docs/operations-guide.md#4-recovery).
+
+## Setup and startup (release image)
+
+Run every command from the repository root (the folder with `compose.assessment.yaml`).
+
+```powershell
+# 1. Configuration (see above)
+Copy-Item .env.example .env        # then edit .env
+
+# 2. Load the prebuilt image. No build step.
+docker load -i fuelfare-image.tar
+
+# 3. Start the stack from the image, with no source bind mount
+docker compose -f compose.assessment.yaml up -d --no-build
+docker compose -f compose.assessment.yaml ps        # db (healthy), web Up
+
+# 4. Migrate (safe to repeat; applies only what's missing)
+docker compose -f compose.assessment.yaml exec web python manage.py migrate
+
+# 5. Verify
+docker compose -f compose.assessment.yaml exec web python manage.py check
+docker compose -f compose.assessment.yaml exec web python manage.py migrate --check
+docker compose -f compose.assessment.yaml exec web python manage.py makemigrations --check --dry-run
+```
+
+Expected: `Loaded image: fuelfare:1.0`; `System check identified no issues`; `migrate --check` prints nothing (exit code 0); `No changes detected`.
+
+Then open **http://127.0.0.1:8000**.
+
+## Seed data
+
+```powershell
+docker compose -f compose.assessment.yaml exec web python manage.py seed_fuelfare
+```
+
+`seed_fuelfare` loads **synthetic** sample data. It's safe to run more than once because it uses `get_or_create` / `update_or_create`.
+
+| Data | Loaded |
+|---|---|
+| Fuel types | Regular, Premium, Diesel |
+| Price zones | NS Zone 1, NS Zone 5, NS Zone 6 |
+| Zone areas | Halifax → Zone 1; Antigonish → Zone 5; Port Hawkesbury → Zone 5; Inverness → Zone 6; Cape Breton → Zone 6 |
+| Gas prices | One week (starting 2026-11-06) for every zone and fuel type |
+| Vehicles | 2015 Honda Civic, 2019 Toyota Corolla, 2020 Ford F-150, 2018 Volkswagen Golf GTI |
+| Drivers | `sample_driver` and `sample_commuter` (`@example.com` addresses) |
+| Garage, trips, stops | 2 garage entries, 3 trips, 1 gas stop |
+
+Vehicle ratings and gas prices look realistic but are **not** official Natural Resources Canada ratings or regulated prices. Demo drivers log in with the `FUELFARE_DEMO_PASSWORD` that was in `.env` when the seed ran.
+
+## Usage
+
+1. Open http://127.0.0.1:8000 and log in as `sample_driver`.
+2. **Find a vehicle** and filter by make or zone. Results are sorted by cost per 100 km.
+3. **Add** a vehicle to your garage. Trying to add it again shows *"This vehicle is already in your garage."*
+4. **Plan a trip** starting from `Port Hawkesbury, NS` to `Halifax, NS`, with a trip date on or after 2026-11-06.
+5. Open the trip, then **edit** or **delete** it.
+6. Log in as `sample_commuter` and try a `sample_driver` trip URL. It returns 404.
+
+The [user guide](docs/user-guide.md) covers every workflow and validation message.
+
+## Tests
+
+```powershell
+docker compose -f compose.assessment.yaml exec web python manage.py test
+```
+
+The suite has 15 tests in `fuelfare/tests.py`. They cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
+
+Django creates a separate `test_<POSTGRES_DB>` database for each run and destroys it afterwards. Your data isn't touched.
+
+In Windows PowerShell 5.1, red `docker : Creating test database...` lines are normal. They're Docker's progress messages on stderr, not failures.
+
+## Troubleshooting
+
+| Symptom | Check | Fix |
+|---|---|---|
+| Browser: "can't be reached" | `docker compose -f compose.assessment.yaml ps -a` | Start the stack. Make sure no other stack is using port 8000. |
+| `port is already allocated` | `docker ps` | Stop whatever else is using port 8000 (for example the dev stack: `docker compose stop`). |
+| Page shows HTTP 500 | `docker compose -f compose.assessment.yaml logs web --tail 40` | Read the last exception. `OperationalError ... 'db'` means the database is down: `docker compose -f compose.assessment.yaml start db`. |
+| `password authentication failed` | `logs db` | The volume was created with different credentials. Change the password inside PostgreSQL. **Don't delete the volume.** |
+| Demo login fails | Is `FUELFARE_DEMO_PASSWORD` set in `.env`? | Set it, then run `seed_fuelfare` again. |
+| *"FuelFare doesn't have a price zone for that location yet."* | Start location text | Include a known county or community, for example `Port Hawkesbury`, `Antigonish`, `Halifax` or `Cape Breton`. |
+| *"No gas price for this zone and fuel type on that date."* | Trip date | Use a date on or after 2026-11-06 (the seeded price week). |
+
+Full diagnosis and recovery steps are in the [operations guide](docs/operations-guide.md).
+
+## Shutdown
+
+```powershell
+docker compose -f compose.assessment.yaml stop    # pause; containers and data kept
+docker compose -f compose.assessment.yaml down    # remove containers; data volume kept
+```
+
+> **Never run `docker compose down -v`, `docker volume rm` or `docker system prune --volumes`.** They delete the PostgreSQL volume and every record in it.
+>
+> **The image archive isn't a database backup.** `fuelfare-image.tar` holds the application only. Trips, users and garage data live in the `pgdata` volume.
+
+## Limitations
+
+- **Development server.** The release runs Django `runserver`. Public production would need gunicorn, `DEBUG=0`, HTTPS and a real secret.
+- **Secret key.** `config/settings.py` uses a hard-coded development `SECRET_KEY`. `DJANGO_SECRET_KEY` in `.env` isn't read yet.
+- **Zone matching uses text.** The start location must contain a known community or county name. For example, `Sydney, NS` isn't matched, but `Sydney, Cape Breton` is.
+- **Static sample prices.** Gas prices come from the seed. There's no live import.
+- **Gas stops.** Trips can store gas stops (the service and seed support them), but there isn't a page for adding them yet. Changing a trip's route deletes its stops.
+- **No admin pages for FuelFare data.** The vehicle catalogue, zones and prices are maintained through the seed command or the Django shell.
+- **Database outages** show a raw 500 page, with no friendly message, retry or alert.
+- **No automated backups.** There's no scheduled `pg_dump` or tested restore.
+- **No end-to-end tests.** There are no browser or load tests.
+
+## Development stack (build from source)
+
+For code changes only. This stack builds the image locally and bind-mounts the source.
+
+```powershell
+docker compose up -d --build
+docker compose exec web python manage.py migrate
+docker compose exec web python manage.py seed_fuelfare
+docker compose exec web python manage.py test
+docker compose stop
+```
+
+The dev and release stacks both use port 8000, so stop one before starting the other. On machines with GNU Make, the `Makefile` provides shortcuts (`make up`, `make migrate`, `make logs`, ...) for the dev stack.
+
+## Repository layout
+
+```
+.
+├── config/                  Django project: settings, root URLs, WSGI/ASGI
+├── fuelfare/                FuelFare app: models, services, views, forms, tests, seed command
+├── templates/               base and home pages, fuelfare/ pages, registration/login
+├── Dockerfile               Builds the web image (python:3.12-slim)
+├── compose.yaml             Development stack (builds from source, bind mount)
+├── compose.assessment.yaml  Release stack (prebuilt image, no build, no bind mount)
+├── .env.example             Configuration template (placeholders only)
+├── requirements.txt         Django 5.2, psycopg 3
+└── docs/                    Guides, architecture, release manifest and final evidence
+```
+
+## Documentation index
+
+| Document | Purpose |
+|---|---|
+| [Architecture and data design](docs/architecture.md) | Component diagram, ERD, relationships, service/transaction boundary, design decisions |
+| [User guide](docs/user-guide.md) | Workflows, validation messages, access rules |
+| [Operations guide](docs/operations-guide.md) | Start, check, diagnose, recover, shut down |
+| [Portfolio summary](docs/portfolio-summary.md) | Project challenge, contribution, skills, evidence |
+| [Release manifest](docs/release-manifest.md) | SHA, tag, image, versions, migrations, tests, known issues |
+| [Final evidence](docs/evidence/final/README.md) | Image load, startup, checks, tests and persistence transcripts |
