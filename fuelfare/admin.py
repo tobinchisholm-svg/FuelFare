@@ -1,3 +1,50 @@
 from django.contrib import admin
 
-# Register your models here.
+from .models import (
+    FuelType,
+    GarageVehicle,
+    GasPrice,
+    PriceZone,
+    Trip,
+    TripFuelStop,
+    Vehicle,
+    ZoneArea,
+)
+
+
+@admin.register(GasPrice)
+class GasPriceAdmin(admin.ModelAdmin):
+    list_display = ["zone", "fuel_type", "week_start", "price_per_litre", "source"]
+    list_filter = ["zone", "fuel_type", "source"]
+    ordering = ["-week_start", "zone", "fuel_type"]
+
+
+@admin.register(Vehicle)
+class VehicleAdmin(admin.ModelAdmin):
+    list_display = ["year", "make", "model", "engine_litres", "fuel_type",
+                    "combined_l_100km", "tank_litres"]
+    list_filter = ["make", "year", "fuel_type"]
+    search_fields = ["make", "model"]
+
+
+@admin.register(ZoneArea)
+class ZoneAreaAdmin(admin.ModelAdmin):
+    list_display = ["county", "community", "zone", "province"]
+    list_filter = ["zone"]
+
+
+class TripFuelStopInline(admin.TabularInline):
+    model = TripFuelStop
+    extra = 0
+
+
+@admin.register(Trip)
+class TripAdmin(admin.ModelAdmin):
+    list_display = ["__str__", "user", "vehicle", "trip_date", "total_cost"]
+    list_filter = ["zone", "trip_date"]
+    inlines = [TripFuelStopInline]
+
+
+admin.site.register(FuelType)
+admin.site.register(PriceZone)
+admin.site.register(GarageVehicle)

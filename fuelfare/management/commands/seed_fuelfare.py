@@ -68,6 +68,7 @@ class Command(BaseCommand):
             (zone5, "Inverness", "Port Hawkesbury"),
             (zone6, "Inverness", ""),
             (zone6, "Cape Breton", ""),
+            (zone6, "Cape Breton", "Sydney"),
         ]
         for zone, county, community in areas:
             ZoneArea.objects.get_or_create(

@@ -1,18 +1,15 @@
 from datetime import date
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import DecimalField, ExpressionWrapper, F, OuterRef, Subquery, Q, Count, Sum
-from django.shortcuts import redirect
+from django.db.models import (
+    Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum,
+)
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views.generic import DeleteView, DetailView, FormView, ListView, UpdateView
 
-from .forms import TripForm, VehicleSearchForm
-from .models import GasPrice, PriceZone, Trip, Vehicle, GarageVehicle
-from .services import TripSaveError, find_zone, save_trip_with_stops, update_trip
-
-from django.shortcuts import get_object_or_404, redirect
-
 from .forms import GarageVehicleForm, TripForm, VehicleSearchForm
+from .models import GarageVehicle, GasPrice, PriceZone, Trip, Vehicle
 from .services import (
     GarageError,
     TripSaveError,
