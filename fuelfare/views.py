@@ -4,8 +4,11 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import (
     Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum,
 )
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
+from django.utils.dateparse import parse_date
+from django.views import View
 from django.views.generic import DeleteView, DetailView, FormView, ListView, UpdateView
 
 from .forms import GarageVehicleForm, TripForm, VehicleSearchForm
@@ -14,6 +17,7 @@ from .services import (
     GarageError,
     TripSaveError,
     add_to_garage,
+    find_gas_price,
     find_zone,
     save_trip_with_stops,
     update_trip,
@@ -58,11 +62,40 @@ class TripUpdateView(DriverTripMixin, UpdateView):
 
     def form_valid(self, form):
         try:
-            trip = update_trip(form.instance)
+            trip = update_trip(form.instance, form.cleaned_data["custom_price"])
         except TripSaveError as error:
             form.add_error(None, str(error))
             return self.form_invalid(form)
         return redirect("trip-detail", pk=trip.pk)
+
+class TripPriceView(LoginRequiredMixin, View):
+    """JSON zone price for a start location, vehicle, and date. Used by trip_price.js."""
+
+    def get(self, request):
+        try:
+            vehicle = Vehicle.objects.select_related("fuel_type").get(
+                pk=request.GET.get("vehicle", "")
+            )
+            trip_date = parse_date(request.GET.get("trip_date", ""))
+        except (Vehicle.DoesNotExist, ValueError):
+            return JsonResponse({"error": "Pick a vehicle and a valid date."}, status=400)
+
+        try:
+            zone = find_zone(request.GET.get("start_location", ""))
+            gas_price = find_gas_price(zone, vehicle, trip_date or date.today())
+        except TripSaveError as error:
+            return JsonResponse({"error": str(error)}, status=404)
+
+        def cents(dollars):
+            return None if dollars is None else f"{dollars * 100:.1f}"
+
+        return JsonResponse({
+            "zone": zone.name,
+            "fuel_type": vehicle.fuel_type.name,
+            "min_cents": cents(gas_price.min_price_per_litre),
+            "max_cents": cents(gas_price.price_per_litre),
+            "week_start": gas_price.week_start.isoformat(),
+        })
 
 class TripDeleteView(DriverTripMixin, DeleteView):
     template_name = "fuelfare/trip_confirm_delete.html"

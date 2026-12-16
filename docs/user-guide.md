@@ -46,16 +46,18 @@ Results show each vehicle's fuel type, combined L/100 km, tank size and **cost p
 1. Click **Plan a trip**.
 2. Fill in:
    - **Vehicle**: any catalogue vehicle
-   - **Start location**: must include a known place: `Port Hawkesbury`, `Antigonish`, `Halifax`, `Inverness` or `Cape Breton` (e.g. `Port Hawkesbury, NS`)
+   - **Start location**: start typing and pick a Nova Scotia community from the list (e.g. `Mulgrave, Guysborough County`). You can also type a name yourself, like `Truro`
    - **Destination**: required
    - **Distance (km)**: one way
    - **Round trip**: tick to double the distance
    - **People**: at least 1
    - **Starting fuel (L)**: optional; can't be more than the vehicle's tank
    - **Trip date**: on or after **2026-11-06** with the seeded prices
+   - **Gas price (¢/L)**: fills in by itself with the zone's maximum price once the vehicle and start location are set. You can type over it, or click **Use zone price** to go back. Blank also means the zone price.
    - **Name** and **description**: optional
 3. Click **Save**. FuelFare finds the starting zone, uses the newest gas price on or before the trip date, and calculates:
    - litres = total km × combined L/100 km ÷ 100
+   - price = the price you typed, or the zone price if you didn't change it
    - cost = litres × price per litre (both rounded to the cent)
 4. The trip detail page opens, showing the route, zone, litres, the price at the time, and the total cost.
 
@@ -66,7 +68,8 @@ Results show each vehicle's fuel type, combined L/100 km, tank size and **cost p
 - **My trips** lists your trips, newest first. Click one to open it.
 - **Edit** changes any field.
   - Changing only the name, description, people or starting fuel keeps the original price and cost.
-  - Changing the route (vehicle, start, destination, distance, round trip or date) **recalculates** the zone, price, litres and cost. It also removes any saved gas stops, because they no longer fit the route.
+  - Changing the gas price recalculates the cost for that trip only. Saved gas stops are kept.
+  - Changing the route (vehicle, start, destination, distance, round trip or date) **recalculates** the zone, price, litres and cost. A price you typed yourself is kept unless the form replaces it, which happens when the zone or fuel type changes. It also removes any saved gas stops, because they no longer fit the route.
 - **Delete**, then **Confirm**, removes the trip and its gas stops. **Cancel** returns to the trip.
 
 ## Validation messages
@@ -74,10 +77,12 @@ Results show each vehicle's fuel type, combined L/100 km, tank size and **cost p
 | Message | When it appears | What to do |
 |---|---|---|
 | *This field is required.* | A required field (start, destination, distance, date, vehicle) is empty | Fill it in |
-| *FuelFare doesn't have a price zone for that location yet.* | The start location doesn't contain a known community or county name | Add the community or county, e.g. `Sydney, Cape Breton` |
+| *FuelFare doesn't have a price zone for that location yet. Pick a place from the list.* | The start location isn't a known community, or a county that's all in one zone | Pick a place from the list |
+| *There's more than one Middleton. Add the county: ...* | The name is used in more than one price zone | Pick the one with the right county |
 | *No gas price for this zone and fuel type on that date.* | There's no price for the zone and fuel on or before the trip date | Pick a later date (2026-11-06 or after with the seed) |
 | *Starting fuel can't be more than the 2015 Honda Civic 1.8L's 50.0 L tank.* | Starting fuel is more than the vehicle's tank size | Enter a smaller amount, or leave it blank |
 | *Distance must be above 0.* / *A trip needs at least 1 person.* | Distance is 0 or less, or people is below 1 | Correct the value. The form or the database constraint may reject it first, with similar wording. |
+| *Enter the price in cents per litre, like 156.6.* | The gas price is below 50 or above 400 | Enter cents, not dollars |
 | *This vehicle is already in your garage.* | Adding a vehicle you've already saved | Use the existing garage entry |
 | *Select a valid choice...* (search) | A search filter value isn't in the catalogue | Choose from the list. The results stay empty instead of widening the search. |
 | *Please enter a correct username and password...* | Wrong login | Check the username and the demo password in `.env` |

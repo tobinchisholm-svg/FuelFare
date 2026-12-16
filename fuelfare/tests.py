@@ -1,7 +1,9 @@
 from datetime import date
 from decimal import Decimal
+from io import StringIO
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -240,3 +242,159 @@ class Milestone3Tests(FuelFareTestCase):
 
         with self.assertRaises(TripSaveError):
             update_trip(trip)
+
+
+class GasPriceFillTests(FuelFareTestCase):
+    """The zone price lookup, and drivers typing in their own price."""
+
+    def setUp(self):
+        self.client.login(username="driver", password="test-pass-123")
+        self.lookup = {
+            "start_location": "Port Hawkesbury, NS",
+            "vehicle": self.civic.pk,
+            "trip_date": "2026-12-08",
+        }
+
+    def saved_trip(self, **prices):
+        self.client.post(reverse("trip-create"), self.trip_form(**prices))
+        return Trip.objects.get()
+
+    def edit(self, trip, **changes):
+        response = self.client.post(
+            reverse("trip-update", args=[trip.pk]), self.trip_form(**changes)
+        )
+        self.assertEqual(response.status_code, 302)
+        trip.refresh_from_db()
+
+    def test_lookup_returns_zone_price(self):
+        GasPrice.objects.update(min_price_per_litre=Decimal("1.561"))
+        response = self.client.get(reverse("trip-price"), self.lookup)
+
+        self.assertEqual(response.json(), {
+            "zone": "NS Zone 5", "fuel_type": "Regular", "min_cents": "156.1",
+            "max_cents": "159.1", "week_start": "2026-11-06",
+        })
+
+    def test_lookup_errors(self):
+        for changes, status in [
+            ({"start_location": "Truro, NS"}, 404),
+            ({"trip_date": "2026-01-01"}, 404),
+            ({"trip_date": "2026-02-31"}, 400),
+            ({"vehicle": ""}, 400),
+            ({"vehicle": "abc"}, 400),
+        ]:
+            with self.subTest(changes):
+                response = self.client.get(reverse("trip-price"), self.lookup | changes)
+                self.assertEqual(response.status_code, status)
+                self.assertTrue(response.json()["error"])
+
+    def test_lookup_needs_login(self):
+        self.client.logout()
+        response = self.client.get(reverse("trip-price"), self.lookup)
+        self.assertEqual(response.status_code, 302)
+
+    def test_unchanged_auto_price_uses_zone_price(self):
+        # A stale filled-in price is ignored. Django works the price out again.
+        trip = self.saved_trip(price_cents="150.0", auto_price_cents="150.0")
+        self.assertEqual(trip.price_per_litre, Decimal("1.591"))
+        self.assertEqual(trip.price_source, "zone")
+
+    def test_driver_price_is_used_for_that_trip_only(self):
+        trip = self.saved_trip(price_cents="154.9", auto_price_cents="159.1")
+        # 41.04 L x $1.549 = $63.57
+        self.assertEqual(trip.total_cost, Decimal("63.57"))
+        self.assertEqual(trip.price_source, "driver")
+        self.assertEqual(GasPrice.objects.get().price_per_litre, Decimal("1.591"))
+
+    def test_price_in_dollars_is_rejected(self):
+        for price in ["1.5", "0", "-5", "1566"]:
+            with self.subTest(price):
+                response = self.client.post(
+                    reverse("trip-create"), self.trip_form(price_cents=price)
+                )
+                self.assertTrue(response.context["form"].errors["price_cents"])
+        self.assertFalse(Trip.objects.exists())
+
+    def test_editing_keeps_driver_price(self):
+        trip = self.saved_trip(price_cents="154.9")
+        self.edit(trip, price_cents="154.9", distance_km="100")
+        # 100 km x 2 x 7.6 / 100 = 15.20 L x $1.549 = $23.54
+        self.assertEqual(trip.total_cost, Decimal("23.54"))
+        self.assertEqual(trip.price_source, "driver")
+
+    def test_blank_price_goes_back_to_zone_price(self):
+        trip = self.saved_trip(price_cents="154.9")
+        self.edit(trip, price_cents="")
+        self.assertEqual(trip.total_cost, Decimal("65.29"))
+        self.assertEqual(trip.price_source, "zone")
+
+    def test_price_edit_keeps_gas_stops(self):
+        trip = self.saved_trip()
+        trip.fuel_stops.create(stop_order=1, **self.stop())
+        self.edit(trip, price_cents="154.9", auto_price_cents="159.1")
+        self.assertEqual(trip.total_cost, Decimal("63.57"))
+        self.assertEqual(trip.fuel_stops.count(), 1)
+
+    def test_name_edit_keeps_old_zone_price(self):
+        trip = self.saved_trip()
+        GasPrice.objects.update(price_per_litre=Decimal("1.700"))
+        self.edit(trip, name="Renamed", price_cents="159.1", auto_price_cents="159.1")
+        self.assertEqual(trip.price_per_litre, Decimal("1.591"))
+
+
+class PlaceTests(TestCase):
+    """Every Nova Scotia community gets the right price zone."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("load_board_prices", verbosity=0, stdout=StringIO())
+        call_command("load_places", verbosity=0, stdout=StringIO())
+
+    def assertZone(self, location, number):
+        self.assertEqual(find_zone(location).name, f"NS Zone {number}", location)
+
+    def test_known_places(self):
+        for location, number in [
+            ("Halifax, NS", 1), ("Stewiacke", 1), ("Windsor, Hants County", 1),
+            ("Wolfville", 2), ("Lunenburg", 2), ("Middleton, Annapolis County", 2),
+            ("Yarmouth", 3), ("Annapolis Royal", 3), ("Liverpool", 3),
+            ("Amherst", 4), ("Mulgrave", 5), ("Afton", 5), ("Canso", 5),
+            ("Truro, NS", 5), ("New Glasgow", 5), ("Port Hawkesbury, NS", 5),
+            ("Sydney, NS", 6), ("Inverness, NS", 6), ("Baddeck", 6), ("Arichat", 6),
+        ]:
+            with self.subTest(location):
+                self.assertZone(location, number)
+
+    def test_every_listed_place_finds_its_own_zone(self):
+        areas = list(ZoneArea.objects.exclude(community="").select_related("zone"))
+        self.assertGreater(len(areas), 2800)
+        # One in 20 keeps the test quick.
+        for area in areas[::20]:
+            location = f"{area.community}, {area.county} County"
+            with self.subTest(location):
+                self.assertEqual(find_zone(location), area.zone)
+
+    def test_spelling_is_forgiving(self):
+        self.assertZone("cheticamp", 6)
+        self.assertZone("  MULGRAVE , ns", 5)
+        self.assertZone("12 Main St, Truro, NS", 5)
+        self.assertZone("Some Farm, Antigonish County", 5)
+
+    def test_name_in_two_zones_asks_for_county(self):
+        with self.assertRaisesMessage(TripSaveError, "Add the county: Annapolis, Antigonish"):
+            find_zone("Middleton")
+
+    def test_partial_name_is_not_matched(self):
+        for location in ["Syd", "Mulgrav", ""]:
+            with self.subTest(location), self.assertRaises(TripSaveError):
+                find_zone(location)
+
+    def test_loading_twice_adds_nothing(self):
+        before = ZoneArea.objects.count()
+        call_command("load_places", stdout=StringIO())
+        self.assertEqual(ZoneArea.objects.count(), before)
+
+    def test_trip_form_lists_places(self):
+        self.client.force_login(get_user_model().objects.create_user("driver"))
+        response = self.client.get(reverse("trip-create"))
+        self.assertContains(response, '<option value="Mulgrave, Guysborough County">')

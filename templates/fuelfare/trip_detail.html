@@ -9,7 +9,7 @@
 <p>Starting zone: {{ trip.zone }}</p>
 <p>One-way distance: {{ trip.distance_km }} km</p>
 <p>Fuel used: {{ trip.litres_used }} L</p>
-<p>Gas price at the time: ${{ trip.price_per_litre }}/L</p>
+<p>Gas price at the time: ${{ trip.price_per_litre }}/L ({{ trip.get_price_source_display|lower }})</p>
 <p>Total cost: ${{ trip.total_cost }}</p>
 <p><a href="{% url 'trip-update' trip.pk %}">Edit</a></p>
 <p><a href="{% url 'trip-delete' trip.pk %}">Delete</a></p>

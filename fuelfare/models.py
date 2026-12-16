@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 
 # FuelType
@@ -137,13 +137,14 @@ class ZoneArea(models.Model):
 
 
 # GasPrice
-# What it is: the regulated maximum price for one fuel type, in one zone, for
-# one week.
+# What it is: the regulated prices for one fuel type, in one zone, for one week.
+# price_per_litre is the maximum, and min_price_per_litre is the minimum.
 # What it does: provides the prices used for trip costs, gas stop suggestions,
 # and the cost-today comparison. "source" records whether the price was typed
 # in by an admin or imported automatically.
 # Rules: only one price per zone, fuel type, and week. The price must be above
-# 0, and source must be manual or import.
+# 0, the minimum can't be more than the maximum, and source must be manual or
+# import.
 class GasPrice(models.Model):
     class Source(models.TextChoices):
         MANUAL = "manual", "Manual"
@@ -162,6 +163,13 @@ class GasPrice(models.Model):
     week_start = models.DateField()
     # Stores the regulated maximum price for the zone and fuel type.
     price_per_litre = models.DecimalField(max_digits=5, decimal_places=3)
+    # The regulated minimum. Blank for older prices that only had a maximum.
+    min_price_per_litre = models.DecimalField(
+        max_digits=5,
+        decimal_places=3,
+        null=True,
+        blank=True,
+    )
     source = models.CharField(
         max_length=10,
         choices=Source.choices,
@@ -179,6 +187,11 @@ class GasPrice(models.Model):
             models.CheckConstraint(
                 condition=Q(price_per_litre__gt=0),
                 name="gas_price_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(min_price_per_litre__gt=0)
+                & Q(min_price_per_litre__lte=F("price_per_litre")),
+                name="gas_price_min_between_0_and_max",
             ),
             models.CheckConstraint(
                 condition=Q(source__in=["manual", "import"]),
@@ -233,10 +246,16 @@ class GarageVehicle(models.Model):
 # driver's description of the trip. It also keeps the price, litres, and total
 # cost from when the trip was calculated, so past trips show what they
 # originally cost. The cost today is worked out when the trip is viewed.
+# price_source records whether the price came from the zone or was typed in by
+# the driver.
 # Rules: distance, price, litres, and total cost must be above 0, there must be
 # at least 1 person, and starting fuel can't be negative. Deleting a driver
 # removes their trips.
 class Trip(models.Model):
+    class PriceSource(models.TextChoices):
+        ZONE = "zone", "Zone price"
+        DRIVER = "driver", "Entered by driver"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -273,6 +292,11 @@ class Trip(models.Model):
     # These values are copied when calculated so later price changes
     # do not alter the driver's trip history.
     price_per_litre = models.DecimalField(max_digits=5, decimal_places=3)
+    price_source = models.CharField(
+        max_length=10,
+        choices=PriceSource.choices,
+        default=PriceSource.ZONE,
+    )
     litres_used = models.DecimalField(max_digits=7, decimal_places=2)
     total_cost = models.DecimalField(max_digits=8, decimal_places=2)
     trip_date = models.DateField()
@@ -296,6 +320,10 @@ class Trip(models.Model):
             models.CheckConstraint(
                 condition=Q(price_per_litre__gt=0),
                 name="trip_price_above_0",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_source__in=["zone", "driver"]),
+                name="trip_valid_price_source",
             ),
             models.CheckConstraint(
                 condition=Q(litres_used__gt=0),

@@ -151,7 +151,7 @@ In Windows PowerShell 5.1, red `docker : Creating test database...` lines are no
 | Page shows HTTP 500 | `docker compose -f compose.assessment.yaml logs web --tail 40` | Read the last exception. `OperationalError ... 'db'` means the database is down: `docker compose -f compose.assessment.yaml start db`. |
 | `password authentication failed` | `logs db` | The volume was created with different credentials. Change the password inside PostgreSQL. **Don't delete the volume.** |
 | Demo login fails | Is `FUELFARE_DEMO_PASSWORD` set in `.env`? | Set it, then run `seed_fuelfare` again. |
-| *"FuelFare doesn't have a price zone for that location yet."* | Start location text | Include a known county or community, for example `Port Hawkesbury`, `Antigonish`, `Halifax` or `Cape Breton`. |
+| *"FuelFare doesn't have a price zone for that location yet."* | Start location text | Pick a community from the list. If the list is empty, run `python manage.py load_places`. |
 | *"No gas price for this zone and fuel type on that date."* | Trip date | Use a date on or after 2026-11-06 (the seeded price week). |
 
 Full diagnosis and recovery steps are in the [operations guide](docs/operations-guide.md).
@@ -171,8 +171,8 @@ docker compose -f compose.assessment.yaml down    # remove containers; data volu
 
 - **Development server.** The release runs Django `runserver`. Public production would need gunicorn, `DEBUG=0`, HTTPS and a real secret.
 - **Secret key.** `config/settings.py` uses a hard-coded development `SECRET_KEY`. `DJANGO_SECRET_KEY` in `.env` isn't read yet.
-- **Zone matching uses text.** The start location must contain a known community or county name. For example, `Sydney, NS` isn't matched, but `Sydney, Cape Breton` is.
-- **Static sample prices.** Gas prices come from the seed. There's no live import.
+- **Some zones are estimates.** `python manage.py load_places` loads 2,848 communities. The 42 with a note in the `check` column of `fuelfare/data/ns_places.csv` are near a zone boundary. Place names contain information licensed under the Open Government Licence – Canada.
+- **No live price import.** The seed has sample prices. `python manage.py load_board_prices` adds the Energy Board's real prices for the week of December 11, 2026. Newer weeks are added in the admin.
 - **Gas stops.** Trips can store gas stops (the service and seed support them), but there isn't a page for adding them yet. Changing a trip's route deletes its stops.
 - **No admin pages for FuelFare data.** The vehicle catalogue, zones and prices are maintained through the seed command or the Django shell.
 - **Database outages** show a raw 500 page, with no friendly message, retry or alert.

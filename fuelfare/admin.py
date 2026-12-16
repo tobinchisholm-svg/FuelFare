@@ -14,7 +14,8 @@ from .models import (
 
 @admin.register(GasPrice)
 class GasPriceAdmin(admin.ModelAdmin):
-    list_display = ["zone", "fuel_type", "week_start", "price_per_litre", "source"]
+    list_display = ["zone", "fuel_type", "week_start", "min_price_per_litre",
+                    "price_per_litre", "source"]
     list_filter = ["zone", "fuel_type", "source"]
     ordering = ["-week_start", "zone", "fuel_type"]
 
@@ -30,7 +31,8 @@ class VehicleAdmin(admin.ModelAdmin):
 @admin.register(ZoneArea)
 class ZoneAreaAdmin(admin.ModelAdmin):
     list_display = ["county", "community", "zone", "province"]
-    list_filter = ["zone"]
+    list_filter = ["zone", "county"]
+    search_fields = ["community", "county"]
 
 
 class TripFuelStopInline(admin.TabularInline):

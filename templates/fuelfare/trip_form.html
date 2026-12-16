@@ -1,18 +1,29 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Plan a trip — FuelFare{% endblock %}
 {% block content %}
 <h2>{% if object %}Edit trip{% else %}Plan a trip{% endif %}</h2>
-<form method="post">
+<form method="post" id="trip-form" data-price-url="{% url 'trip-price' %}">
   {% csrf_token %}
   {{ form.non_field_errors }}
-  {% for field in form %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  {% for field in form.visible_fields %}
     <div>
       {{ field.label_tag }}
       {{ field }}
+      {% if field.name == "price_cents" %}
+        <button type="button" id="use-zone-price" hidden>Use zone price</button>
+        <p id="price-info" role="status">Leave blank to use the zone price.</p>
+        <p id="price-warning" role="alert"></p>
+      {% endif %}
       {{ field.errors }}
     </div>
   {% endfor %}
   <button type="submit">Save trip</button>
   <a href="{% url 'trip-list' %}">Cancel</a>
 </form>
+<datalist id="places">
+  {% for community, county in form.places %}<option value="{{ community }}, {{ county }} County">{% endfor %}
+</datalist>
+<script src="{% static 'fuelfare/trip_price.js' %}" defer></script>
 {% endblock %}
