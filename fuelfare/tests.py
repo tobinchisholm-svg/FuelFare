@@ -1,14 +1,17 @@
 from datetime import date
 from decimal import Decimal
 from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
+from .board_prices import BoardPriceError, parse_prices
 from .models import (
     FuelType,
     GarageVehicle,
@@ -398,3 +401,68 @@ class PlaceTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user("driver"))
         response = self.client.get(reverse("trip-create"))
         self.assertContains(response, '<option value="Mulgrave, Guysborough County">')
+
+
+class BoardPriceTests(TestCase):
+    """Reading the Energy Board's price sheet. The sample is from October 9, 2026."""
+
+    sample = (
+        Path(__file__).parent / "test_data" / "board_prices_2026-10-09.txt"
+    ).read_text(encoding="utf-8")
+
+    def update(self, text, **options):
+        """Run update_prices as if the PDF contained this text."""
+        output = StringIO()
+        command = "fuelfare.management.commands.update_prices"
+        with patch(f"{command}.download_pdf"), patch(f"{command}.pdf_to_text", return_value=text):
+            call_command("update_prices", stdout=output, **options)
+        return output.getvalue()
+
+    def test_reads_every_zone_and_fuel(self):
+        effective, prices = parse_prices(self.sample)
+
+        self.assertEqual(effective, date(2026, 10, 9))
+        self.assertEqual(len(prices), 18)
+        self.assertEqual(prices[1, "Regular"], (Decimal("192.9"), Decimal("195.8")))
+        self.assertEqual(prices[5, "Premium"], (Decimal("213.2"), Decimal("216.2")))
+        self.assertEqual(prices[6, "Diesel"], (Decimal("262.5"), Decimal("265.4")))
+
+    def test_bad_sheets_are_refused(self):
+        lines = self.sample.splitlines()
+        for problem, text in {
+            "empty": "",
+            "no date": self.sample.replace("effective on and after", ""),
+            "bad date": self.sample.replace("October 9", "Octember 9"),
+            "missing zone": self.sample.replace("Zone 6", ""),
+            "zone listed twice": self.sample.replace("Zone 6", "Zone 5"),
+            "missing row": "\n".join(lines[:15] + lines[16:]),
+            "missing number": self.sample.replace("161.19", "", 1),
+            "misread number": self.sample.replace("145.69", "148.69", 1),
+            "min above max": self.sample.replace("192.9       195.8", "195.8       192.9", 1),
+            "price in dollars": self.sample.replace("192.9       195.8", "1.929       1.958", 1),
+        }.items():
+            with self.subTest(problem), self.assertRaises(BoardPriceError):
+                parse_prices(text)
+
+    def test_saves_prices_once(self):
+        self.assertIn("18 prices saved", self.update(self.sample))
+        self.assertIn("Already up to date", self.update(self.sample))
+
+        self.assertEqual(GasPrice.objects.count(), 18)
+        price = GasPrice.objects.get(zone__name="NS Zone 5", fuel_type__name="Regular")
+        self.assertEqual(price.min_price_per_litre, Decimal("1.940"))
+        self.assertEqual(price.price_per_litre, Decimal("1.970"))
+        self.assertEqual(price.week_start, date(2026, 10, 9))
+        self.assertEqual(price.source, "import")
+
+    def test_dry_run_saves_nothing(self):
+        self.assertIn("nothing was saved", self.update(self.sample, dry_run=True))
+        self.assertFalse(GasPrice.objects.exists())
+
+    def test_bad_sheet_keeps_old_prices(self):
+        self.update(self.sample)
+        newer = self.sample.replace("October 9", "October 16").replace("Zone 6", "")
+
+        with self.assertRaisesMessage(CommandError, "No prices were changed"):
+            self.update(newer)
+        self.assertEqual(GasPrice.objects.count(), 18)
