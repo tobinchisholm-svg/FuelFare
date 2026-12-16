@@ -27,5 +27,26 @@ services:
         condition: service_healthy
     command: python manage.py runserver 0.0.0.0:8000
 
+  # Checks the Energy Board for new gas prices when FuelFare starts, then every
+  # 3 hours. If a check fails, it keeps the old prices and retries in 10 minutes.
+  prices:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          if python manage.py update_prices; then sleep 10800; else sleep 600; fi
+        done
+
 volumes:
   pgdata:

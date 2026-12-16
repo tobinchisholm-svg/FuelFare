@@ -2,7 +2,7 @@
 
 FuelFare is a web app that works out what a car trip in Nova Scotia will cost in gas. A driver picks a vehicle from a catalogue, saves it to their garage, and plans trips. FuelFare finds the price zone the trip starts in, looks up the regulated gas price for that zone and fuel type, and calculates the litres used and the total cost. Each saved trip keeps the price from the day it was planned, so a driver's history doesn't change when prices change.
 
-FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as two Docker Compose services and is delivered as a prebuilt image archive.
+FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Compose services (the app, the database and a gas price checker) and is delivered as a prebuilt image archive.
 
 > Final Project for DBAS 3200 (Data-Driven Application Development), NSCC, Fall 2026, by Tobin Chisholm.
 
@@ -172,7 +172,7 @@ docker compose -f compose.assessment.yaml down    # remove containers; data volu
 - **Development server.** The release runs Django `runserver`. Public production would need gunicorn, `DEBUG=0`, HTTPS and a real secret.
 - **Secret key.** `config/settings.py` uses a hard-coded development `SECRET_KEY`. `DJANGO_SECRET_KEY` in `.env` isn't read yet.
 - **Some zones are estimates.** `python manage.py load_places` loads 2,848 communities. The 42 with a note in the `check` column of `fuelfare/data/ns_places.csv` are near a zone boundary. Place names contain information licensed under the Open Government Licence – Canada.
-- **Prices update when you run a command.** `python manage.py update_prices` reads the Energy Board's current price PDF and saves regular, premium and diesel for all six zones. Use `--dry-run` to see the prices without saving. It doesn't run on its own yet.
+- **Prices only update while FuelFare is running.** The `prices` container runs `python manage.py update_prices` at startup and every 3 hours, which reads regular, premium and diesel for all six zones from the Energy Board's PDF. Check it with `docker compose logs prices`. The assessment deployment (`compose.assessment.yaml`) doesn't include it.
 - **Gas stops.** Trips can store gas stops (the service and seed support them), but there isn't a page for adding them yet. Changing a trip's route deletes its stops.
 - **No admin pages for FuelFare data.** The vehicle catalogue, zones and prices are maintained through the seed command or the Django shell.
 - **Database outages** show a raw 500 page, with no friendly message, retry or alert.
