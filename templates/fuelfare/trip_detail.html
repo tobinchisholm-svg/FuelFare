@@ -12,13 +12,18 @@
 <p>Gas price at the time: ${{ trip.price_per_litre }}/L ({{ trip.get_price_source_display|lower }})</p>
 <p>Total cost: ${{ trip.total_cost }}</p>
 {% if fuel_plan %}
-  {% if fuel_plan.stops %}
-    <p><strong>You'll need at least {{ fuel_plan.stops }} gas stop{{ fuel_plan.stops|pluralize }}.</strong>
-    {% if fuel_plan.range_km %}Fill up within about {{ fuel_plan.range_km }} km of leaving.{% else %}Fill up before you leave.{% endif %}</p>
+  {% if not fuel_plan.stops %}
+    <p><strong>You won't need to stop for gas.</strong> You should have about {{ fuel_plan.left }} L left at the end.</p>
+  {% elif not fuel_plan.range_km %}
+    <p><strong>Fill up before you leave.</strong> You don't have enough gas to start this trip safely.</p>
+  {% elif fuel_plan.reaches_destination %}
+    <p><strong>You'll need gas for the way back.</strong> You have enough to reach {{ fuel_plan.destination }}, but not to get home. Fill up there or on the way back.</p>
+  {% elif fuel_plan.stops == 1 %}
+    <p><strong>You'll need to stop for gas.</strong> You won't make it to {{ fuel_plan.destination }} on the gas you have. Fill up in the first {{ fuel_plan.range_km }} km.</p>
   {% else %}
-    <p><strong>You can make this without stopping for gas</strong>, with about {{ fuel_plan.left }} L left.</p>
+    <p><strong>You'll need to stop for gas at least {{ fuel_plan.stops }} times.</strong> Make your first stop in the first {{ fuel_plan.range_km }} km.</p>
   {% endif %}
-  <p>Based on {% if fuel_plan.full_tank %}a full {{ fuel_plan.tank }} L tank{% else %}starting with {{ fuel_plan.start }} L{% endif %}, keeping 10% of the tank in reserve. Weather, speed and traffic can change how far you get.</p>
+  <p>This assumes you leave with {% if fuel_plan.full_tank %}a full {{ fuel_plan.tank }} L tank{% else %}{{ fuel_plan.start }} L{% endif %} and always keep about {{ fuel_plan.reserve }} L in the tank to be safe. Weather, speed and traffic can change how far you get.</p>
 {% elif car %}
   <p><a href="{% url 'garage-update' car.pk %}">Add your tank size</a> to see if you'll need to stop for gas.</p>
 {% else %}

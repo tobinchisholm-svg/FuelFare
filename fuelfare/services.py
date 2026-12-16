@@ -42,13 +42,17 @@ def plan_fuel(trip):
     start = tank if trip.starting_fuel_litres is None else trip.starting_fuel_litres
     usable = max(start - reserve, Decimal(0))
     short = trip.litres_used - usable
+    range_km = usable * 100 / trip.vehicle.combined_l_100km
     return {
         "tank": tank,
+        "reserve": reserve.quantize(Decimal("0.1")),
         "start": start,
         "full_tank": trip.starting_fuel_litres is None,
         "stops": math.ceil(short / (tank - reserve)) if short > 0 else 0,
         # How far the car can go before it's down to the reserve.
-        "range_km": int(usable * 100 / trip.vehicle.combined_l_100km),
+        "range_km": int(range_km),
+        "reaches_destination": range_km >= trip.distance_km,
+        "destination": trip.destination.split(",")[0],
         "left": max(start - trip.litres_used, Decimal(0)).quantize(Decimal("0.1")),
     }
 

@@ -520,18 +520,23 @@ class TankTests(FuelFareTestCase):
                 plan = self.plan(distance_km=km, starting_fuel_litres=start)
                 self.assertEqual(plan["stops"], stops)
 
-    def test_trip_page_shows_gas_stops(self):
+    def test_trip_page_explains_gas_stops(self):
         add_to_garage(self.driver, self.civic, tank_litres=Decimal("50"))
-        for km, start, message in [
-            ("416", None, "You can make this without stopping for gas"),
-            ("416", Decimal("10"), "Fill up within about 65 km"),
-            ("416", Decimal("3"), "Fill up before you leave"),
+        for km, round_trip, start, message in [
+            ("416", False, None, "You won't need to stop for gas"),
+            ("416", True, None, "You have enough to reach Antigonish, but not to get home"),
+            ("592", True, None, "You'll need gas for the way back"),
+            ("593", True, None, "at least 2 times"),
+            ("416", False, Decimal("10"), "Fill up in the first 65 km"),
+            ("1300", False, None, "at least 2 times"),
+            ("416", False, Decimal("3"), "Fill up before you leave"),
         ]:
-            trip = save_trip_with_stops(
-                **self.trip_values(distance_km=km, starting_fuel_litres=start)
-            )
-            response = self.client.get(reverse("trip-detail", args=[trip.pk]))
-            self.assertContains(response, message)
+            with self.subTest(km=km, round_trip=round_trip, start=start):
+                trip = save_trip_with_stops(**self.trip_values(
+                    distance_km=km, is_round_trip=round_trip, starting_fuel_litres=start
+                ))
+                response = self.client.get(reverse("trip-detail", args=[trip.pk]))
+                self.assertContains(response, message, html=False)
 
     def test_trip_form_only_offers_my_cars(self):
         add_to_garage(self.driver, self.civic, nickname="Daily")
