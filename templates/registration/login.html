@@ -9,5 +9,6 @@
   {% include "fuelfare/field.html" with field=form.password %}
   <input type="hidden" name="next" value="{{ next }}">
   <button class="button full" type="submit">Log In</button>
+  <p class="small centre">New to FuelFare? <a class="bold" href="{% url 'signup' %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">Create an account</a></p>
 </form>
 {% endblock %}

@@ -52,7 +52,7 @@
       <p class="small grey">{{ trip.distance_km|floatformat }} km{% if trip.is_round_trip %} each way{% endif %} · ${{ trip.total_cost }}</p>
     </a>
   {% empty %}
-    <p class="grey">{% if user.is_authenticated %}Trips you save will show up here.{% else %}<a href="{% url 'login' %}">Log in</a> to see your saved trips.{% endif %}</p>
+    <p class="grey">{% if user.is_authenticated %}Trips you save will show up here.{% else %}<a href="{% url 'login' %}">Log in</a> or <a href="{% url 'signup' %}">create an account</a> to save your trips.{% endif %}</p>
   {% endfor %}
 </div>
 {% include "fuelfare/places.html" with places=form.places %}

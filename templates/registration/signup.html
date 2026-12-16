@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Create Account — FuelFare{% endblock %}
+{% block content %}
+<form class="card form-card red-edge login" method="post">
+  {% csrf_token %}
+  <div><h1>Create Account</h1><p class="grey">Save your cars and trips.</p></div>
+  {{ form.non_field_errors }}
+  {% include "fuelfare/field.html" with field=form.username %}
+  {% include "fuelfare/field.html" with field=form.email %}
+  {% include "fuelfare/field.html" with field=form.password1 %}
+  {% include "fuelfare/field.html" with field=form.password2 %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="button full" type="submit">Create Account</button>
+  <p class="small centre">Already have an account? <a class="bold" href="{% url 'login' %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">Log in</a></p>
+</form>
+{% endblock %}

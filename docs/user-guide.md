@@ -16,11 +16,11 @@ The examples use the seeded demo data (see [README → Seed data](../README.md#s
 | My Garage `/garage/...` | Yes | Only the driver who owns the garage entries |
 | Calculate Trip and Saved Trips `/trips/...` | Yes | Only the driver who owns the trips |
 | Account `/account/` | Yes | Only you |
-| Log in / log out `/accounts/...` | No | Everyone |
+| Create account, log in, log out `/accounts/...` | No | Everyone |
 
 - If you aren't logged in, a garage or trip page sends you to **Log in**. After logging in you go back to the page you wanted, or to **Saved Trips**.
 - Opening another driver's trip or garage entry (for example by typing its URL) shows **404 Not Found**. FuelFare doesn't reveal that the record exists.
-- There is no sign-up page. Accounts are created by the seed command (`sample_driver`, `sample_commuter`) or by an operator with `createsuperuser`.
+- Anyone can make an account with **Create an account** on the Log In page. The seed command also makes two sample drivers (`sample_driver`, `sample_commuter`).
 
 ## 1. Log in
 

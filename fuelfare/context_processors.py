@@ -6,5 +6,5 @@ def theme(request):
     picked = request.COOKIES.get("theme", "")
     if request.user.is_authenticated:
         saved = DriverSettings.objects.filter(user=request.user).values_list("theme", flat=True)
-        picked = saved.first() or DriverSettings.Theme.LIGHT
+        picked = saved.first() or picked
     return {"theme": picked if picked in DriverSettings.Theme.values else "light"}

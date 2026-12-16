@@ -38,6 +38,7 @@ FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Com
 | Driving distance | Trip forms and results | Fills in the km and draws the roads, from OpenStreetMap's free routing server. No key needed. If it's down, drivers type the distance. Check it with `python manage.py check_route`. |
 | Trip Results | `/trips/results/`, `/trips/<id>/` | Cost, gas stop advice, a map, and the same trip in your other cars. |
 | Gas Prices | `/prices/` | This week's maximum prices in all six zones, and a town lookup. |
+| Create account | `/accounts/signup/` | Logs the new driver in and takes them to add their first car. |
 | Account | `/account/` | Light and dark mode, details, home town, usual car, password reset and account deletion. |
 | Help, Contact | `/help/`, `/contact/` | Contact messages are read in the admin site. |
 | Trip history | `/trips/` | List, view, edit and delete your own trips. Changing the route recalculates the zone, price and cost. |
@@ -143,7 +144,7 @@ The [user guide](docs/user-guide.md) covers every workflow and validation messag
 docker compose -f compose.assessment.yaml exec web python manage.py test
 ```
 
-The suite has 88 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
+The suite has 93 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
 
 Django creates a separate `test_<POSTGRES_DB>` database for each run and destroys it afterwards. Your data isn't touched.
 

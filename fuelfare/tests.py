@@ -995,3 +995,49 @@ class DrivingRouteTests(FuelFareTestCase):
         self.client.logout()
         self.assertEqual(self.lookup().status_code, 302)
         self.asked.assert_not_called()
+
+
+class SignUpTests(FuelFareTestCase):
+    """Creating an account."""
+
+    url = "/accounts/signup/"
+
+    def sign_up(self, **changes):
+        data = {"username": "newdriver", "email": "", "password1": "Zebra-run-88",
+                "password2": "Zebra-run-88"}
+        return self.client.post(self.url, data | changes)
+
+    def test_creates_a_normal_account_and_logs_in(self):
+        response = self.sign_up(email="new@example.com", is_staff="on", is_superuser="on")
+        self.assertRedirects(response, reverse("vehicle-search"))
+        user = get_user_model().objects.get(username="newdriver")
+        self.assertEqual(user.email, "new@example.com")
+        self.assertTrue(user.check_password("Zebra-run-88"))
+        self.assertFalse(user.is_staff or user.is_superuser)
+        self.assertEqual(self.client.get(reverse("garage-list")).status_code, 200)
+
+    def test_bad_details_are_refused(self):
+        for changes, name in [
+            ({"username": "driver"}, "username"), ({"username": "DRIVER"}, "username"),
+            ({"username": ""}, "username"), ({"email": "nope"}, "email"),
+            ({"password2": "different-88"}, "password2"),
+            ({"password1": "12345678", "password2": "12345678"}, "password2"),
+            ({"password1": "newdriver", "password2": "newdriver"}, "password2"),
+        ]:
+            with self.subTest(changes):
+                before = get_user_model().objects.count()
+                self.assertTrue(self.sign_up(**changes).context["form"].errors[name])
+                self.assertEqual(get_user_model().objects.count(), before)
+
+    def test_goes_on_to_the_page_they_wanted(self):
+        page = self.client.get(reverse("login"), {"next": "/trips/new/?vehicle=1&people_count=2"})
+        self.assertContains(page, "signup/?next=%2Ftrips%2Fnew%2F%3Fvehicle%3D1%26people_count%3D2")
+        self.assertRedirects(self.sign_up(next="/garage/"), "/garage/")
+
+    def test_never_leaves_the_site(self):
+        response = self.sign_up(next="https://example.com/")
+        self.assertRedirects(response, reverse("vehicle-search"))
+
+    def test_logged_in_drivers_are_sent_home(self):
+        self.client.login(username="driver", password="test-pass-123")
+        self.assertRedirects(self.client.get(self.url), reverse("home"))

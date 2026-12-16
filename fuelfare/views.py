@@ -1,9 +1,9 @@
 from datetime import date
 
 from django.contrib import messages
-from django.contrib.auth import get_user_model, logout
+from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.auth.views import PasswordChangeView
+from django.contrib.auth.views import PasswordChangeView, RedirectURLMixin
 from django.db import transaction
 from django.db.models import (
     Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum,
@@ -22,7 +22,7 @@ from django.views.generic import (
 from .driving import RouteError, find_route
 from .forms import (
     AccountForm, ContactForm, DeleteAccountForm, DriverSettingsForm, GarageVehicleForm,
-    OwnVehicleForm, TripForm, VehicleSearchForm,
+    OwnVehicleForm, SignUpForm, TripForm, VehicleSearchForm,
 )
 from .models import DriverSettings, GarageVehicle, GasPrice, PriceZone, Trip, Vehicle
 from .services import (
@@ -543,6 +543,31 @@ class GasPricesView(TemplateView):
             "places": TripForm.places(),
         })
         return context
+
+
+class SignUpView(RedirectURLMixin, CreateView):
+    """Makes an account, logs the driver in, and takes them to add their first car.
+
+    If they were on their way to another page, they go there instead. RedirectURLMixin
+    only follows addresses on this site.
+    """
+
+    form_class = SignUpForm
+    template_name = "registration/signup.html"
+    next_page = "vehicle-search"
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            return redirect("home")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(next=self.get_redirect_url(), **kwargs)
+
+    def form_valid(self, form):
+        login(self.request, form.save())
+        messages.success(self.request, "Your account is ready. Add your car to get started.")
+        return redirect(self.get_success_url())
 
 
 class AccountView(LoginRequiredMixin, View):

@@ -30,6 +30,7 @@ from fuelfare.views import (
     HomeView,
     OwnVehicleView,
     ResetPasswordView,
+    SignUpView,
     ThemeView,
     VehicleSearchView,
 )
@@ -39,6 +40,7 @@ urlpatterns = [
        path("admin/", admin.site.urls),
        path("", HomeView.as_view(), name="home"),
        path("trips/", include("fuelfare.urls")),
+       path("accounts/signup/", SignUpView.as_view(), name="signup"),
        path("accounts/", include("django.contrib.auth.urls")),
        path("vehicles/", VehicleSearchView.as_view(), name="vehicle-search"),
        path("garage/add/<int:vehicle_pk>/", GarageAddView.as_view(), name="garage-add"),

@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import UserCreationForm
 from django.utils import timezone
 
 from .models import ContactMessage, DriverSettings, FuelType, GarageVehicle, PriceZone, Trip, Vehicle, ZoneArea
@@ -218,6 +219,24 @@ class OwnVehicleForm(GarageVehicleForm):
         if year > timezone.localdate().year + 1:
             raise forms.ValidationError("Enter the year the car was made.")
         return year
+
+
+class SignUpForm(UserCreationForm):
+    """Django checks that the username is free and the password is strong enough."""
+
+    class Meta(UserCreationForm.Meta):
+        model = get_user_model()
+        fields = ["username", "email"]
+        labels = {"email": "Email (optional)"}
+        help_texts = {"username": ""}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["password1"].help_text = (
+            "Use at least 8 characters, not only numbers. Avoid your username and common passwords."
+        )
+        self.fields["password2"].label = "Password again"
+        self.fields["password2"].help_text = ""
 
 
 class AccountForm(forms.ModelForm):
