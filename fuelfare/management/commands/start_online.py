@@ -1,0 +1,57 @@
+"""
+Start FuelFare on an online host, like Render. Don't use this on your own computer.
+
+It updates the database, loads the data the first time, keeps gas prices up to date,
+and then runs the site with gunicorn.
+"""
+import os
+import subprocess
+
+from django.core.management import call_command
+from django.core.management.base import BaseCommand
+from django.contrib.auth import get_user_model
+
+from fuelfare.models import Vehicle, ZoneArea
+from fuelfare.services import add_to_garage
+
+# Same schedule as the prices service in compose.yaml
+PRICE_CHECKS = (
+    "while true; do "
+    "if python manage.py update_prices; then sleep 10800; else sleep 600; fi; "
+    "done"
+)
+
+
+class Command(BaseCommand):
+    help = "Set up the database if needed, then run FuelFare online."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--setup-only", action="store_true", help="Don't start the site.")
+
+    def handle(self, *args, **options):
+        call_command("migrate", interactive=False)
+        # Every command here is safe to repeat, so a setup that was cut off starts over.
+        if Vehicle.objects.count() < 20000 or ZoneArea.objects.count() < 2000:
+            self.set_up()
+        if options["setup_only"]:
+            return
+
+        subprocess.Popen(["sh", "-c", PRICE_CHECKS])
+        port = os.environ.get("PORT", "10000")
+        # Replaces this process, so the host can tell if the site stops.
+        os.execvp("gunicorn", [
+            "gunicorn", "config.wsgi", "--bind", f"0.0.0.0:{port}",
+            "--workers", "1", "--threads", "8", "--timeout", "60", "--access-logfile", "-",
+        ])
+
+    def set_up(self):
+        for command in ["seed_fuelfare", "load_board_prices", "load_places", "load_vehicles"]:
+            self.stdout.write(f"Running {command}...")
+            call_command(command)
+        # A second car, so Trip Results has something to compare.
+        driver = get_user_model().objects.get(username="sample_driver")
+        if driver.garage_vehicles.count() < 2:
+            elantra = Vehicle.objects.get(
+                year=2013, make="Hyundai", model="Elantra", transmission="AS6"
+            )
+            add_to_garage(driver, elantra, nickname="Family Elantra", tank_litres=48)

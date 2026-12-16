@@ -1,0 +1,26 @@
+# Puts FuelFare online with Render. Steps: docs/put-it-online.md
+services:
+  - type: web
+    name: fuelfare
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    dockerCommand: python manage.py start_online
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fuelfare-db
+          property: connectionString
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      # Render asks for this one. It's the password for the sample drivers.
+      - key: FUELFARE_DEMO_PASSWORD
+        sync: false
+
+databases:
+  - name: fuelfare-db
+    plan: free
+    region: ohio
+    postgresMajorVersion: "16"
+    ipAllowList: [] # only FuelFare can reach it

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Page not found — FuelFare{% endblock %}
+{% block content %}
+<div class="title"><div>
+  <h1>Page not found</h1>
+  <p class="grey">That page doesn't exist, or it belongs to another driver.</p>
+</div></div>
+<p><a class="button" href="{% url 'home' %}">Go to Home</a></p>
+{% endblock %}

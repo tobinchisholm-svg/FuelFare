@@ -36,6 +36,8 @@ If `update_prices` can't reach the Energy Board's site, run `load_board_prices` 
 
 To stop it, run `docker compose stop`. The data is kept.
 
+To give people a link in place of running it themselves, see [put it online](docs/put-it-online.md).
+
 ---
 
 ## Contents
@@ -209,7 +211,7 @@ docker compose -f compose.assessment.yaml down    # remove containers; data volu
 
 ## Limitations
 
-- **Development server.** The release runs Django `runserver`. Public production would need gunicorn, `DEBUG=0`, HTTPS and a real secret.
+- **Development server.** The Docker Compose setups run Django `runserver`, which is only for your own computer. Online, FuelFare uses gunicorn with debug pages off. See [put it online](docs/put-it-online.md).
 - **Some zones are estimates.** `python manage.py load_places` loads 2,848 communities. The 42 with a note in the `check` column of `fuelfare/data/ns_places.csv` are near a zone boundary. Place names contain information licensed under the Open Government Licence – Canada.
 - **Prices only update while FuelFare is running.** The `prices` container runs `python manage.py update_prices` at startup and every 3 hours, which reads regular, premium and diesel for all six zones from the Energy Board's PDF. Check it with `docker compose logs prices`. The assessment deployment (`compose.assessment.yaml`) doesn't include it.
 - **Gas stops.** Trips can store gas stops (the service and seed support them), but there isn't a page for adding them yet. Changing a trip's route deletes its stops.

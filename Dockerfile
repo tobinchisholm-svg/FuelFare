@@ -14,5 +14,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
+# Gather the CSS, JavaScript and images for when FuelFare is online. These settings
+# are placeholders. Nothing connects to a database here.
+RUN DJANGO_SECRET_KEY=build DATABASE_URL=postgresql://build@localhost/build \
+    python manage.py collectstatic --noinput
+
 EXPOSE 8000
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
