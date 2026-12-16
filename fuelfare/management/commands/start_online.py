@@ -33,6 +33,7 @@ class Command(BaseCommand):
         # Every command here is safe to repeat, so a setup that was cut off starts over.
         if Vehicle.objects.count() < 20000 or ZoneArea.objects.count() < 2000:
             self.set_up()
+        self.set_demo_password()
         if options["setup_only"]:
             return
 
@@ -43,6 +44,19 @@ class Command(BaseCommand):
             "gunicorn", "config.wsgi", "--bind", f"0.0.0.0:{port}",
             "--workers", "1", "--threads", "8", "--timeout", "60", "--access-logfile", "-",
         ])
+
+    def set_demo_password(self):
+        """Use the current FUELFARE_DEMO_PASSWORD, even if it was added after the first start."""
+        password = os.environ.get("FUELFARE_DEMO_PASSWORD")
+        if not password:
+            self.stdout.write("FUELFARE_DEMO_PASSWORD is blank, so the sample drivers can't log in.")
+            return
+        names = ["sample_driver", "sample_commuter"]
+        for driver in get_user_model().objects.filter(username__in=names):
+            # Saving a password logs people out, so only do it when it's different.
+            if not driver.check_password(password):
+                driver.set_password(password)
+                driver.save()
 
     def set_up(self):
         for command in ["seed_fuelfare", "load_board_prices", "load_places", "load_vehicles"]:
