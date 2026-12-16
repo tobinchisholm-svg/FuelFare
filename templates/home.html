@@ -24,7 +24,7 @@
     {% include "fuelfare/field.html" with field=form.destination %}
     {% include "fuelfare/vehicle_field.html" %}
     <div class="pair">
-      {% include "fuelfare/field.html" with field=form.distance_km unit="km" %}
+      {% include "fuelfare/distance_field.html" %}
       <div>
         {% include "fuelfare/field.html" with field=form.price_cents unit="¢/L" %}
       </div>
@@ -60,5 +60,6 @@
 {% block scripts %}
 <script src="{% static 'fuelfare/dropdowns.js' %}" type="module"></script>
 <script src="{% static 'fuelfare/places.js' %}" type="module"></script>
-{% if user.is_authenticated %}<script src="{% static 'fuelfare/trip_price.js' %}" type="module"></script>{% endif %}
+{% if user.is_authenticated %}<script src="{% static 'fuelfare/trip_price.js' %}" type="module"></script>
+<script src="{% static 'fuelfare/route_distance.js' %}" type="module"></script>{% endif %}
 {% endblock %}

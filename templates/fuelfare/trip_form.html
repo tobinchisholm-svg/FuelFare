@@ -22,7 +22,7 @@
       </div>
       <div class="pair">
         {% include "fuelfare/vehicle_field.html" %}
-        {% include "fuelfare/field.html" with field=form.distance_km unit="km" help="" %}
+        {% include "fuelfare/distance_field.html" %}
       </div>
       <label class="check">{{ form.is_round_trip }} Round trip</label>
       <div class="pair">
@@ -79,4 +79,5 @@
 <script src="{% static 'fuelfare/dropdowns.js' %}" type="module"></script>
 <script src="{% static 'fuelfare/places.js' %}" type="module"></script>
 <script src="{% static 'fuelfare/trip_price.js' %}" type="module"></script>
+<script src="{% static 'fuelfare/route_distance.js' %}" type="module"></script>
 {% endblock %}

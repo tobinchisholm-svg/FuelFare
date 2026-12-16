@@ -490,3 +490,32 @@ class DriverSettings(models.Model):
 
     def __str__(self):
         return f"{self.user}'s settings"
+
+
+# DrivingRoute
+# What it is: the driving route between two places, from OpenStreetMap's roads.
+# What it does: fills in a trip's distance and draws the roads on the map. Saving
+# it means the same route is only looked up once.
+# Rules: one route for each pair of places, and the distance must be above 0.
+class DrivingRoute(models.Model):
+    start_lat = models.FloatField()
+    start_lon = models.FloatField()
+    end_lat = models.FloatField()
+    end_lon = models.FloatField()
+    km = models.DecimalField(max_digits=7, decimal_places=1)
+    minutes = models.PositiveIntegerField()
+    # Points along the road: [[latitude, longitude], ...]
+    line = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["start_lat", "start_lon", "end_lat", "end_lon"],
+                name="unique_driving_route",
+            ),
+            models.CheckConstraint(condition=Q(km__gt=0), name="driving_route_km_above_0"),
+        ]
+
+    def __str__(self):
+        return f"{self.km} km, {self.minutes} min"

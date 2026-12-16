@@ -19,6 +19,7 @@ from django.views.generic import (
     CreateView, DeleteView, DetailView, FormView, ListView, TemplateView, UpdateView,
 )
 
+from .driving import RouteError, find_route
 from .forms import (
     AccountForm, ContactForm, DeleteAccountForm, DriverSettingsForm, GarageVehicleForm,
     OwnVehicleForm, TripForm, VehicleSearchForm,
@@ -97,6 +98,12 @@ def results_context(shown, link):
             "end": find_spot(shown.destination),
             "startName": shown.start_location,
             "endName": shown.destination,
+            "url": f"{reverse('trip-route')}?" + urlencode({
+                "start_location": shown.start_location,
+                "destination": shown.destination,
+                "line": 1,
+            }),
+            "km": float(shown.distance_km),
         },
     }
 
@@ -279,6 +286,21 @@ class TripPriceView(LoginRequiredMixin, View):
             "max_cents": cents(gas_price.price_per_litre),
             "week_start": gas_price.week_start.isoformat(),
         })
+
+class TripRouteView(LoginRequiredMixin, View):
+    """JSON driving route between two places. Used by route_distance.js and route_map.js."""
+
+    def get(self, request):
+        try:
+            route = find_route(
+                request.GET.get("start_location", ""), request.GET.get("destination", "")
+            )
+        except RouteError as error:
+            return JsonResponse({"error": str(error)}, status=404)
+        answer = {"km": str(route.km), "minutes": route.minutes}
+        if "line" in request.GET:  # only the map needs it
+            answer["line"] = route.line
+        return JsonResponse(answer)
 
 class TripDeleteView(DriverTripMixin, DeleteView):
     template_name = "fuelfare/trip_confirm_delete.html"

@@ -51,7 +51,7 @@ There are 28,044 gas and diesel vehicles from 1995 to 2026. Electric, plug-in, e
    - **Vehicle**: one of the cars in your garage
    - **Start location**: start typing and pick a Nova Scotia community from the list (e.g. `Mulgrave, Guysborough County`). You can also type a name yourself, like `Truro`
    - **Destination**: required
-   - **Distance (km)**: one way
+   - **Distance (km)**: one way. Fills in by itself from the driving route once you pick both towns. You can type over it, or click **Use … km** to go back
    - **Round trip**: tick to double the distance
    - **People**: at least 1
    - **Starting fuel (L)**: optional; can't be more than the vehicle's tank

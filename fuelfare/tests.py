@@ -1,8 +1,10 @@
+import json
 from datetime import date
 from decimal import Decimal
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
@@ -12,8 +14,10 @@ from django.test import TestCase
 from django.urls import reverse
 
 from .board_prices import BoardPriceError, parse_prices
+from .driving import wait_for_turn
 from .models import (
     ContactMessage,
+    DrivingRoute,
     FuelType,
     GarageVehicle,
     GasPrice,
@@ -920,3 +924,74 @@ class CarPageTests(FuelFareTestCase):
         self.assertContains(self.client.get(reverse("garage-list")), f'href="{self.url}"')
         page = self.client.get(reverse("trip-list"))
         self.assertContains(page, f'href="{reverse("trip-detail", args=[trip.pk])}"')
+
+
+class DrivingRouteTests(FuelFareTestCase):
+    """Driving distances. Nothing here contacts the routing server."""
+
+    def setUp(self):
+        self.client.login(username="driver", password="test-pass-123")
+        ZoneArea.objects.update(latitude=45.61, longitude=-61.36)
+        ZoneArea.objects.create(zone=self.zone5, county="Antigonish", community="Antigonish",
+                                latitude=45.62, longitude=-61.99)
+        self.places = {"start_location": "Port Hawkesbury", "destination": "Antigonish"}
+
+    def lookup(self, answer=None, error=None, **changes):
+        """Look up a route as if the routing server gave this answer."""
+        if answer is None:
+            answer = {"code": "Ok", "routes": [{
+                "distance": 57849.3, "duration": 2460.2,
+                "geometry": {"coordinates": [[-61.36, 45.61], [-61.7, 45.65], [-61.99, 45.62]]},
+            }]}
+        body = BytesIO(json.dumps(answer).encode())
+        with (
+            patch("fuelfare.driving.urlopen", side_effect=error, return_value=body) as self.asked,
+            patch("fuelfare.driving.wait_for_turn"),
+        ):
+            return self.client.get(reverse("trip-route"), self.places | changes)
+
+    def test_returns_the_driving_distance(self):
+        self.assertEqual(self.lookup().json(), {"km": "57.8", "minutes": 41})
+        request = self.asked.call_args.args[0]
+        # Longitude comes first, and the request says it's from FuelFare.
+        self.assertIn("/driving/-61.36,45.61;-61.99,45.62?", request.full_url)
+        self.assertIn("FuelFare", request.get_header("User-agent"))
+
+    def test_map_gets_the_road_with_latitude_first(self):
+        line = self.lookup(line="1").json()["line"]
+        self.assertEqual(line, [[45.61, -61.36], [45.65, -61.7], [45.62, -61.99]])
+
+    def test_same_route_is_only_asked_for_once(self):
+        self.lookup()
+        response = self.lookup(error=AssertionError("asked again"))
+        self.assertEqual(response.json()["km"], "57.8")
+
+    def test_problems_ask_the_driver_to_type_it(self):
+        refused = HTTPError("", 429, "", {}, BytesIO(b"too many"))
+        no_road = HTTPError("", 400, "", {}, BytesIO(b'{"code": "NoRoute"}'))
+        for problem in [{"error": refused}, {"error": no_road}, {"error": TimeoutError()},
+                        {"answer": {}}, {"answer": {"routes": []}}]:
+            with self.subTest(problem), self.assertLogs("fuelfare.driving"):
+                response = self.lookup(**problem)
+                self.assertEqual(response.status_code, 404)
+                self.assertIn("ype i", response.json()["error"])
+        self.assertFalse(DrivingRoute.objects.exists())
+
+    def test_bad_places_are_never_sent(self):
+        for changes in [{"destination": "Nowhere"}, {"destination": ""},
+                        {"destination": "Port Hawkesbury"}]:
+            with self.subTest(changes):
+                self.assertEqual(self.lookup(**changes).status_code, 404)
+                self.asked.assert_not_called()
+
+    def test_lookups_are_a_second_apart(self):
+        with patch("fuelfare.driving.time") as clock:
+            clock.monotonic.return_value = 100.2
+            with patch("fuelfare.driving.last_request", 100.0):
+                wait_for_turn()
+        self.assertAlmostEqual(clock.sleep.call_args.args[0], 0.8)
+
+    def test_login_is_needed(self):
+        self.client.logout()
+        self.assertEqual(self.lookup().status_code, 302)
+        self.asked.assert_not_called()

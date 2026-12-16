@@ -93,7 +93,7 @@
 
     {% if route.start and route.end %}
       <div class="route-map" id="route-map" role="region" aria-label="Map from {{ shown.start_location }} to {{ shown.destination }}"></div>
-      <p class="tiny grey">The line shows the direction of your trip, not the roads you'll take.</p>
+      <p class="tiny grey" id="route-note" role="status">The line shows the direction of your trip, not the roads you'll take.</p>
       {{ route|json_script:"route-data" }}
     {% else %}
       <div class="route-map empty"><p>We can't put {% if route.start %}{{ shown.destination }}{% else %}{{ shown.start_location }}{% endif %} on the map. Pick a town from the list when you edit the trip to see it here.</p></div>

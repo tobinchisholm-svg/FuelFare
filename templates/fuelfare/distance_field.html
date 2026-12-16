@@ -1,0 +1,6 @@
+{# The distance box. route_distance.js fills it in. Needs form. #}
+<div>
+  {% include "fuelfare/field.html" with field=form.distance_km unit="km" help="" %}
+  <p class="tiny grey" style="margin-top:4px" id="distance-info" role="status" data-route-url="{% url 'trip-route' %}"></p>
+  <button class="link-button tiny bold" type="button" id="use-route-distance" hidden></button>
+</div>
