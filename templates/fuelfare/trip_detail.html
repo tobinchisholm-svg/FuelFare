@@ -1,35 +1,134 @@
 {% extends "base.html" %}
-{% block title %}{{ trip }} — FuelFare{% endblock %}
+{% load static fuelfare_extras %}
+{# Shows a saved trip (trip), or one that was just worked out and isn't saved yet (fields). #}
+{% block title %}{{ shown }} — FuelFare{% endblock %}
+{% block main_class %}results-page{% endblock %}
+{% block head %}{% if route.start and route.end %}<link rel="stylesheet" href="{% static 'fuelfare/vendor/leaflet/leaflet.css' %}">{% endif %}{% endblock %}
 {% block content %}
-<h2>{{ trip }}</h2>
-{% if trip.description %}<p>{{ trip.description }}</p>{% endif %}
-<p>Route: {{ trip.start_location }} to {{ trip.destination }}{% if trip.is_round_trip %} and back{% endif %}</p>
-<p>Date: {{ trip.trip_date }}</p>
-<p>Vehicle: {{ trip.vehicle }} ({{ trip.vehicle.fuel_type }})</p>
-<p>Starting zone: {{ trip.zone }}</p>
-<p>One-way distance: {{ trip.distance_km }} km</p>
-<p>Fuel used: {{ trip.litres_used }} L</p>
-<p>Gas price at the time: ${{ trip.price_per_litre }}/L ({{ trip.get_price_source_display|lower }})</p>
-<p>Total cost: ${{ trip.total_cost }}</p>
-{% if fuel_plan %}
-  {% if not fuel_plan.stops %}
-    <p><strong>You won't need to stop for gas.</strong> You should have about {{ fuel_plan.left }} L left at the end.</p>
-  {% elif not fuel_plan.range_km %}
-    <p><strong>Fill up before you leave.</strong> You don't have enough gas to start this trip safely.</p>
-  {% elif fuel_plan.reaches_destination %}
-    <p><strong>You'll need gas for the way back.</strong> You have enough to reach {{ fuel_plan.destination }}, but not to get home. Fill up there or on the way back.</p>
-  {% elif fuel_plan.stops == 1 %}
-    <p><strong>You'll need to stop for gas.</strong> You won't make it to {{ fuel_plan.destination }} on the gas you have. Fill up in the first {{ fuel_plan.range_km }} km.</p>
-  {% else %}
-    <p><strong>You'll need to stop for gas at least {{ fuel_plan.stops }} times.</strong> Make your first stop in the first {{ fuel_plan.range_km }} km.</p>
-  {% endif %}
-  <p>This assumes you leave with {% if fuel_plan.full_tank %}a full {{ fuel_plan.tank }} L tank{% else %}{{ fuel_plan.start }} L{% endif %} and always keep about {{ fuel_plan.reserve }} L in the tank to be safe. Weather, speed and traffic can change how far you get.</p>
-{% elif car %}
-  <p><a href="{% url 'garage-update' car.pk %}">Add your tank size</a> to see if you'll need to stop for gas.</p>
-{% else %}
-  <p>Add this vehicle to your garage with its tank size to see if you'll need to stop for gas.</p>
+<div class="results">
+  <div class="results-main">
+    <div class="results-head">
+      <h1>Trip Results</h1>
+      <p>{% if shown.name %}<b>{{ shown.name }}</b> · {% endif %}{{ shown.start_location }} → {{ shown.destination }}</p>
+      {% if shown.description %}<p>{{ shown.description|linebreaksbr }}</p>{% endif %}
+    </div>
+    {% if is_other_version %}
+      <p class="notice small" role="status">This is just a look. Your saved trip is {% if trip.is_round_trip %}a round trip{% else %}one way{% endif %} in the {{ trip.vehicle }}. <a href="{% url 'trip-detail' trip.pk %}">Back to your saved trip</a></p>
+    {% endif %}
+
+    <div class="halves">
+      <section class="card raised cost">
+        <h2>Estimated gas cost</h2>
+        <p class="amount">${{ shown.total_cost }}</p>
+        <p class="grey">{% if shown.is_round_trip %}Round trip{% else %}One way{% endif %}</p>
+      </section>
+      <dl class="card raised facts" style="margin:0">
+        <div><dt>Distance</dt><dd>{{ shown.distance_km|floatformat }} km{% if shown.is_round_trip %} each way{% endif %}</dd></div>
+        <div><dt>Fuel used</dt><dd>{{ shown.litres_used }} L</dd></div>
+        <div><dt>Vehicle</dt><dd>{{ car|default:shown.vehicle }}</dd></div>
+        <div><dt>Price per litre</dt><dd>{{ shown.price_per_litre|cents }}¢/L{% if shown.price_source == "driver" %} <span class="tiny grey">(your price)</span>{% endif %}</dd></div>
+        <div><dt>Trip date</dt><dd>{{ shown.trip_date|date:"M j, Y" }}</dd></div>
+        <div><dt>Price zone</dt><dd>{{ shown.zone|short_zone }}</dd></div>
+      </dl>
+    </div>
+
+    <div class="halves">
+      <a class="toggle{% if shown.is_round_trip %} on{% endif %}" href="{{ round_trip_url }}"><i></i>Show round-trip cost{% if shown.is_round_trip %}<span class="hidden-text"> (on)</span>{% endif %}</a>
+      <div class="buttons">
+        {% if trip %}
+          <a class="button" href="{% url 'trip-update' trip.pk %}">Edit Trip</a>
+          <a class="button plain" href="{% url 'trip-delete' trip.pk %}" data-popup>Delete Trip</a>
+        {% else %}
+          <form method="post" action="{% url 'trip-create' %}">
+            {% csrf_token %}
+            {% for name, value in fields.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+            <button class="button" type="submit">Save Trip</button>
+          </form>
+          <a class="button plain" href="{{ edit_url }}">Edit Trip</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if other_cars %}
+    <details class="other-cars" open>
+      <summary><span class="chevron"></span>Same trip in your other vehicles</summary>
+      <ul>
+        {% for other in other_cars %}
+          <li><a href="{{ other.url }}">{{ other }} <span>{{ other.vehicle.combined_l_100km }} L/100 km</span> <b>{% if other.cost %}${{ other.cost }}{% else %}No price{% endif %}</b></a></li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+
+    <section class="card gas-stop">
+      <img src="{% static 'fuelfare/pump.svg' %}" alt="">
+      <div>
+      {% if fuel_plan %}
+        {% if not fuel_plan.stops %}
+          <h2>You won't need to stop for gas.</h2>
+          <p>You should have about {{ fuel_plan.left }} L left at the end.</p>
+        {% elif not fuel_plan.range_km %}
+          <h2>Fill up before you leave.</h2>
+          <p>You don't have enough gas to start this trip safely.</p>
+        {% elif fuel_plan.reaches_destination %}
+          <h2>You'll need gas for the way back.</h2>
+          <p>You have enough to reach {{ fuel_plan.destination }}, but not to get home. Fill up there or on the way back.</p>
+        {% elif fuel_plan.stops == 1 %}
+          <h2>You'll need to stop for gas.</h2>
+          <p>You won't make it to {{ fuel_plan.destination }} on the gas you have. Fill up in the first {{ fuel_plan.range_km }} km.</p>
+        {% else %}
+          <h2>You'll need to stop for gas at least {{ fuel_plan.stops }} times.</h2>
+          <p>Make your first stop in the first {{ fuel_plan.range_km }} km.</p>
+        {% endif %}
+        <p class="tiny grey">This assumes you leave with {% if fuel_plan.full_tank %}a full {{ fuel_plan.tank }} L tank{% else %}{{ fuel_plan.start }} L{% endif %} and always keep about {{ fuel_plan.reserve }} L in the tank to be safe. Weather, speed and traffic can change how far you get.</p>
+      {% elif car %}
+        <h2>Will you need to stop for gas?</h2>
+        <p><a href="{% url 'garage-update' car.pk %}">Add your tank size</a> to see if you'll need to stop for gas.</p>
+      {% else %}
+        <h2>Will you need to stop for gas?</h2>
+        <p>Add this vehicle to your garage with its tank size to see if you'll need to stop for gas.</p>
+      {% endif %}
+      </div>
+    </section>
+
+    {% if route.start and route.end %}
+      <div class="route-map" id="route-map" role="region" aria-label="Map from {{ shown.start_location }} to {{ shown.destination }}"></div>
+      <p class="tiny grey">The line shows the direction of your trip, not the roads you'll take.</p>
+      {{ route|json_script:"route-data" }}
+    {% else %}
+      <div class="route-map empty"><p>We can't put {% if route.start %}{{ shown.destination }}{% else %}{{ shown.start_location }}{% endif %} on the map. Pick a town from the list when you edit the trip to see it here.</p></div>
+    {% endif %}
+  </div>
+
+  <aside class="side">
+    <details class="change-car">
+      <summary>Change vehicle <span class="chevron"></span></summary>
+      <div class="panel">
+        <h2>MY GARAGE</h2>
+        {% for car in cars %}
+          <a class="car{% if car.is_current %} current{% endif %}" href="{{ car.url }}"{% if car.is_current %} aria-current="true"{% endif %}><div>{{ car }}<span>{{ car.vehicle.combined_l_100km }} L/100 km{% if car.is_current %} · Current{% endif %}</span></div>{% if car.is_current %}<i class="tick"></i>{% endif %}</a>
+        {% endfor %}
+        <hr>
+        <a class="add-car" href="{% url 'vehicle-search' %}">Add a new vehicle</a>
+        <a class="manage" href="{% url 'garage-list' %}">Manage My Garage</a>
+      </div>
+    </details>
+    <section class="card raised saved">
+      <h2>Saved Trips</h2>
+      {% for recent in recent_trips %}
+        <a class="item{% if recent.pk == trip.pk %} current{% endif %}" href="{% url 'trip-detail' recent.pk %}"{% if recent.pk == trip.pk %} aria-current="page"{% endif %}>{{ recent }}<span>{{ recent.distance_km|floatformat }} km{% if recent.is_round_trip %} each way{% endif %} · ${{ recent.total_cost }}</span></a>
+      {% empty %}
+        <p class="small grey" style="padding:0 4px">No saved trips yet.</p>
+      {% endfor %}
+      <a class="all" href="{% url 'trip-list' %}">View all saved trips</a>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'fuelfare/popups.js' %}" type="module"></script>
+{% if route.start and route.end %}
+<script src="{% static 'fuelfare/vendor/leaflet/leaflet.js' %}" defer></script>
+<script src="{% static 'fuelfare/route_map.js' %}" type="module"></script>
 {% endif %}
-<p><a href="{% url 'trip-update' trip.pk %}">Edit</a></p>
-<p><a href="{% url 'trip-delete' trip.pk %}">Delete</a></p>
-<p><a href="{% url 'trip-list' %}">Back to my trips</a></p>
 {% endblock %}

@@ -1,0 +1,8 @@
+<section class="card">
+  <h3>Already in My Garage</h3>
+  {% for car in garage %}
+    <div class="soft-row"><b>{{ car }}</b><span class="grey">{{ car.vehicle.combined_l_100km }} L/100 km</span></div>
+  {% empty %}
+    <p class="small grey">{% if user.is_authenticated %}Nothing yet. This will be your first car.{% else %}<a href="{% url 'login' %}">Log in</a> to see your cars.{% endif %}</p>
+  {% endfor %}
+</section>

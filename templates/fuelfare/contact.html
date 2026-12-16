@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Contact — FuelFare{% endblock %}
+{% block content %}
+<div class="title"><div>
+  <h1>Contact</h1>
+  <p class="grey">Found a problem or have an idea? Let us know.</p>
+</div></div>
+<div class="columns">
+  <form class="stack" method="post">
+    {% csrf_token %}
+    <div class="card form-card">
+      <div class="pair">{% include "fuelfare/field.html" with field=form.name %}{% include "fuelfare/field.html" with field=form.email %}</div>
+      {% include "fuelfare/field.html" with field=form.topic %}
+      {% include "fuelfare/field.html" with field=form.message %}
+    </div>
+    <div class="buttons"><button class="button wide" type="submit">Send Message</button></div>
+  </form>
+  <section class="card">
+    <h3>Check Help first</h3>
+    <p class="grey">Most questions about prices, cars and trips are answered there.</p>
+    <p class="links"><a href="{% url 'help' %}">Go to Help</a></p>
+  </section>
+</div>
+{% endblock %}

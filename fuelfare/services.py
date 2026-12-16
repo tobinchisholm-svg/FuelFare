@@ -3,8 +3,9 @@ import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction, IntegrityError
+from django.utils import timezone
 
-from .models import GarageVehicle, GasPrice, PriceZone, Trip, TripFuelStop, ZoneArea
+from .models import GarageVehicle, GasPrice, PriceZone, Trip, TripFuelStop, Vehicle, ZoneArea
 
 CENT = Decimal("0.01")
 
@@ -71,11 +72,11 @@ def find_gas_price(zone, vehicle, trip_date):
         raise TripSaveError("No gas price for this zone and fuel type on that date.")
     return gas_price
 
-def save_trip_with_stops(*, user, vehicle, zone, start_location, destination,
-                         distance_km, trip_date, is_round_trip=False,
-                         people_count=1, starting_fuel_litres=None,
-                         name="", description="", custom_price=None, stops=()):
-    """Save a trip and its selected gas stops as one unit of work.
+def work_out_trip(*, user, vehicle, zone, start_location, destination,
+                  distance_km, trip_date, is_round_trip=False,
+                  people_count=1, starting_fuel_litres=None,
+                  name="", description="", custom_price=None):
+    """Return a Trip with its price, litres, and cost filled in, but not saved yet.
 
     custom_price is the $/L the driver typed in. None means use the zone price.
     """
@@ -93,22 +94,67 @@ def save_trip_with_stops(*, user, vehicle, zone, start_location, destination,
         zone, vehicle, distance_km, is_round_trip, trip_date, custom_price
     )
 
+    return Trip(
+        user=user, vehicle=vehicle, zone=zone, name=name,
+        description=description, start_location=start_location,
+        destination=destination, distance_km=distance_km,
+        is_round_trip=is_round_trip, people_count=people_count,
+        starting_fuel_litres=starting_fuel_litres,
+        price_per_litre=price, price_source=price_source(custom_price),
+        litres_used=litres, total_cost=total_cost, trip_date=trip_date,
+    )
+
+def save_trip_with_stops(*, stops=(), **trip_values):
+    """Save a trip and its selected gas stops as one unit of work."""
+    trip = work_out_trip(**trip_values)
+
     # Transaction boundary: the trip and all its stops commit or roll back together.
     with transaction.atomic():
-        trip = Trip.objects.create(
-            user=user, vehicle=vehicle, zone=zone, name=name,
-            description=description, start_location=start_location,
-            destination=destination, distance_km=distance_km,
-            is_round_trip=is_round_trip, people_count=people_count,
-            starting_fuel_litres=starting_fuel_litres,
-            price_per_litre=price, price_source=price_source(custom_price),
-            litres_used=litres,
-            total_cost=total_cost, trip_date=trip_date,
-        )
+        trip.save()
         for order, stop in enumerate(stops, start=1):
             TripFuelStop.objects.create(trip=trip, stop_order=order, **stop)
 
     return trip
+
+def same_trip(trip, vehicle=None, is_round_trip=None):
+    """Work out this trip in another car, or one way instead of round trip. Saves nothing.
+
+    The gas price stays the same unless the other car uses a different fuel. Another
+    car is assumed to leave with a full tank.
+    """
+    vehicle = vehicle or trip.vehicle
+    same_fuel = vehicle.fuel_type_id == trip.vehicle.fuel_type_id
+    result = work_out_trip(
+        user=trip.user, vehicle=vehicle, zone=trip.zone, name=trip.name,
+        description=trip.description, start_location=trip.start_location,
+        destination=trip.destination, distance_km=trip.distance_km,
+        is_round_trip=trip.is_round_trip if is_round_trip is None else is_round_trip,
+        people_count=trip.people_count, trip_date=trip.trip_date,
+        starting_fuel_litres=trip.starting_fuel_litres if vehicle == trip.vehicle else None,
+        custom_price=trip.price_per_litre if same_fuel else None,
+    )
+    if same_fuel:
+        result.price_source = trip.price_source
+    return result
+
+def newest_prices(zone=None):
+    """The newest price for each zone and fuel, up to today."""
+    prices = GasPrice.objects.filter(week_start__lte=timezone.localdate())
+    if zone:
+        prices = prices.filter(zone=zone)
+    return (
+        prices.select_related("zone", "fuel_type")
+        .order_by("zone__name", "fuel_type__name", "-week_start")
+        .distinct("zone__name", "fuel_type__name")
+    )
+
+def home_zone(user):
+    """The zone this driver last started a trip in, or Zone 5 if they have no trips."""
+    if user.is_authenticated:
+        trip = Trip.objects.filter(user=user).select_related("zone").order_by("-created_at").first()
+        if trip:
+            return trip.zone
+    return PriceZone.objects.filter(name="NS Zone 5").first()
 
 def simplify(text):
     """Lowercase letters and numbers only, so 'Chéticamp' matches 'cheticamp'."""
@@ -159,6 +205,26 @@ def find_zone(location):
         "FuelFare doesn't have a price zone for that location yet. "
         "Pick a place from the list."
     )
+
+def find_spot(location):
+    """Return a place's (latitude, longitude) for the route map, or None.
+
+    A name that's in more than one county isn't guessed at unless the county is given.
+    """
+    parts = [simplify(part) for part in location.split(",")]
+    spots = {}
+    for county, community, latitude, longitude in ZoneArea.objects.exclude(
+        latitude=None
+    ).values_list("county", "community", "latitude", "longitude"):
+        spots.setdefault(simplify(community), []).append((simplify(county), (latitude, longitude)))
+
+    for position, part in enumerate(parts):
+        matches = spots.get(part, [])
+        rest = [p.removesuffix("county") for p in parts[position + 1:]]
+        matches = [match for match in matches if match[0] in rest] or matches
+        if matches and len({county for county, _ in matches}) == 1:
+            return matches[0][1]
+    return None
 
 def price_source(custom_price):
     if custom_price is None:
@@ -222,3 +288,17 @@ def add_to_garage(user, vehicle, nickname="", tank_litres=None):
         # Two requests passed the check above at the same time;
         # the database's unique constraint stopped the second one.
         raise GarageError("This vehicle is already in your garage.")
+
+def add_own_vehicle(user, *, nickname="", tank_litres=None, **details):
+    """Save a car the driver typed in themselves, and add it to their garage."""
+    with transaction.atomic():
+        vehicle = Vehicle.objects.create(is_custom=True, **details)
+        return add_to_garage(user, vehicle, nickname, tank_litres)
+
+def remove_from_garage(car):
+    """Remove a car. One the driver typed in goes too, unless a trip still uses it."""
+    vehicle = car.vehicle
+    with transaction.atomic():
+        car.delete()
+        if vehicle.is_custom and not vehicle.trips.exists():
+            vehicle.delete()

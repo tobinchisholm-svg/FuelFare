@@ -30,9 +30,14 @@ FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Com
 
 | Feature | Where | Notes |
 |---|---|---|
-| Vehicle search | `/vehicles/` | Pick a year, make and model from 28,044 vehicles. Results are sorted by gas cost per 100 km in the chosen price zone. No login needed. |
+| Trip calculator | `/` | Works out a trip from the home page. The results show before anything is saved. |
+| Add Vehicle | `/vehicles/` | Pick a year, make, model and engine from 28,044 vehicles and see its ratings. No login needed until you save it. |
+| Enter it yourself | `/garage/own/` | For a car that isn't in the list. Only its driver can see it. |
 | Garage | `/garage/` | Save catalogue vehicles with a nickname and tank size. Shows trips, litres and spending per vehicle. Adding the same vehicle twice is rejected. |
-| Trip planning | `/trips/new/` | Finds the price zone from the start location, prices the trip and saves it. Round trips double the distance. |
+| Trip planning | `/trips/new/` | Finds the price zone from the start location and prices the trip. Round trips double the distance. |
+| Trip Results | `/trips/results/`, `/trips/<id>/` | Cost, gas stop advice, a map, and the same trip in your other cars. |
+| Gas Prices | `/prices/` | This week's maximum prices in all six zones, and a town lookup. |
+| Account, Help, Contact | `/account/`, `/help/`, `/contact/` | Contact messages are read in the admin site. |
 | Trip history | `/trips/` | List, view, edit and delete your own trips. Changing the route recalculates the zone, price and cost. |
 | Ownership | All driver pages | Drivers must log in and can only see or change their own trips and garage. Anyone else's records return 404. |
 | Data integrity | Database | Unique and check constraints, protected foreign keys, and transactions back up every business rule. |
@@ -122,10 +127,10 @@ The seed's vehicle ratings and gas prices are samples. `python manage.py load_ve
 ## Usage
 
 1. Open http://127.0.0.1:8000 and log in as `sample_driver`.
-2. **Find a vehicle** by year, make and model. Results are sorted by cost per 100 km.
-3. **Add** a vehicle to your garage. Trying to add it again shows *"This vehicle is already in your garage."*
-4. **Plan a trip** starting from `Port Hawkesbury, NS` to `Halifax, NS`, with a trip date on or after 2026-11-06.
-5. Open the trip, then **edit** or **delete** it.
+2. Go to **My Garage**, then **Add Vehicle**. Pick a year, make, model and engine.
+3. **Save to My Garage**. Trying to add it again shows *"This vehicle is already in your garage."*
+4. **Calculate Trip** from `Port Hawkesbury, NS` to `Halifax, NS`, with a trip date on or after 2026-11-06, then press **Save Trip**.
+5. Open it from **Saved Trips**, then **edit** or **delete** it.
 6. Log in as `sample_commuter` and try a `sample_driver` trip URL. It returns 404.
 
 The [user guide](docs/user-guide.md) covers every workflow and validation message.
@@ -136,7 +141,7 @@ The [user guide](docs/user-guide.md) covers every workflow and validation messag
 docker compose -f compose.assessment.yaml exec web python manage.py test
 ```
 
-The suite has 15 tests in `fuelfare/tests.py`. They cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
+The suite has 71 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
 
 Django creates a separate `test_<POSTGRES_DB>` database for each run and destroys it afterwards. Your data isn't touched.
 
@@ -177,6 +182,7 @@ docker compose -f compose.assessment.yaml down    # remove containers; data volu
 - **No admin pages for FuelFare data.** The vehicle catalogue, zones and prices are maintained through the seed command or the Django shell.
 - **Database outages** show a raw 500 page, with no friendly message, retry or alert.
 - **No automated backups.** There's no scheduled `pg_dump` or tested restore.
+- **The route map needs internet** for its pictures, which come from OpenStreetMap. Its line is straight, because FuelFare doesn't work out the driving route yet.
 - **No end-to-end tests.** There are no browser or load tests.
 
 ## Development stack (build from source)

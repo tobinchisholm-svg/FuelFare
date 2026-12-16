@@ -1,27 +1,43 @@
 from datetime import date
 
+from django.contrib import messages
+from django.contrib.auth import get_user_model, update_session_auth_hash
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import (
     Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum,
 )
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse_lazy
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.http import urlencode
 from django.views import View
-from django.views.generic import DeleteView, DetailView, FormView, ListView, UpdateView
+from django.views.generic import (
+    CreateView, DeleteView, DetailView, FormView, ListView, TemplateView, UpdateView,
+)
 
-from .forms import GarageVehicleForm, TripForm, VehicleSearchForm
+from .forms import (
+    AccountForm, ContactForm, GarageVehicleForm, OwnVehicleForm, TripForm, VehicleSearchForm,
+)
 from .models import GarageVehicle, GasPrice, PriceZone, Trip, Vehicle
 from .services import (
     GarageError,
     TripSaveError,
+    add_own_vehicle,
     add_to_garage,
     find_gas_price,
+    find_spot,
     find_zone,
+    home_zone,
+    newest_prices,
     plan_fuel,
+    remove_from_garage,
+    same_trip,
     save_trip_with_stops,
     update_trip,
+    work_out_trip,
 )
 
 
@@ -34,9 +50,55 @@ class DriverTripMixin(LoginRequiredMixin):
         )
 
 
+def trip_totals(user):
+    return Trip.objects.filter(user=user).aggregate(
+        trip_count=Count("id"),
+        total_litres=Sum("litres_used"),
+        total_spent=Sum("total_cost"),
+    )
+
+
+def results_context(shown, link):
+    """Everything the Trip Results page shows. `shown` is a Trip that may not be saved.
+
+    link(vehicle=..., round_trip=...) returns the address of the same trip with that change.
+    """
+    user = shown.user
+    cars = list(GarageVehicle.objects.filter(user=user).select_related("vehicle__fuel_type"))
+    for car in cars:
+        car.is_current = car.vehicle_id == shown.vehicle_id
+        car.url = link(vehicle=car.vehicle)
+        car.cost = None
+        if not car.is_current:
+            try:
+                car.cost = same_trip(shown, car.vehicle).total_cost
+            except TripSaveError:
+                pass  # no price for this car's fuel, so the page says so
+    return {
+        "shown": shown,
+        "fuel_plan": plan_fuel(shown),
+        "cars": cars,
+        "car": next((car for car in cars if car.is_current), None),
+        "other_cars": [car for car in cars if not car.is_current],
+        "round_trip_url": link(round_trip=not shown.is_round_trip),
+        "recent_trips": Trip.objects.filter(user=user).order_by("-created_at")[:4],
+        "route": {
+            "start": find_spot(shown.start_location),
+            "end": find_spot(shown.destination),
+            "startName": shown.start_location,
+            "endName": shown.destination,
+        },
+    }
+
+
 class TripListView(DriverTripMixin, ListView):
     template_name = "fuelfare/trip_list.html"
     context_object_name = "trips"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["totals"] = trip_totals(self.request.user)
+        return context
 
 
 class TripDetailView(DriverTripMixin, DetailView):
@@ -45,11 +107,43 @@ class TripDetailView(DriverTripMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["fuel_plan"] = plan_fuel(self.object)
-        context["car"] = GarageVehicle.objects.filter(
-            user=self.request.user, vehicle=self.object.vehicle
-        ).first()
+        trip = self.object
+        shown = self.other_version(trip) or trip
+        context["is_other_version"] = shown is not trip
+
+        def link(vehicle=shown.vehicle, round_trip=shown.is_round_trip):
+            url = reverse("trip-detail", args=[trip.pk])
+            if vehicle == trip.vehicle and round_trip == trip.is_round_trip:
+                return url
+            return f"{url}?vehicle={vehicle.pk}&round_trip={int(round_trip)}"
+
+        context.update(results_context(shown, link))
         return context
+
+    def other_version(self, trip):
+        """The trip in another of the driver's cars, or one way instead of round trip.
+
+        Only for looking at. The saved trip doesn't change.
+        """
+        picked = self.request.GET.get("vehicle", "")
+        if not picked.isdigit():
+            return None
+        vehicle = trip.vehicle
+        if int(picked) != vehicle.pk:
+            car = GarageVehicle.objects.filter(
+                user=self.request.user, vehicle=picked
+            ).select_related("vehicle__fuel_type").first()
+            if car is None:
+                return None
+            vehicle = car.vehicle
+        round_trip = self.request.GET.get("round_trip") == "1"
+        if vehicle == trip.vehicle and round_trip == trip.is_round_trip:
+            return None
+        try:
+            return same_trip(trip, vehicle, round_trip)
+        except TripSaveError as error:
+            messages.error(self.request, str(error))
+            return None
 
 class TripFormMixin:
     """Gives TripForm the driver, so it can list their cars."""
@@ -57,9 +151,61 @@ class TripFormMixin:
     def get_form_kwargs(self):
         return {**super().get_form_kwargs(), "user": self.request.user}
 
+class TripResultsView(LoginRequiredMixin, TripFormMixin, View):
+    """Works out a trip and shows the results without saving it.
+
+    The whole trip is in the page's address, so Save Trip can send it to TripCreateView.
+    """
+
+    def get(self, request):
+        data = request.GET.copy()
+        # The home page calculator doesn't ask for these.
+        data.setdefault("trip_date", timezone.localdate().isoformat())
+        data.setdefault("people_count", "1")
+        form = TripForm(data, user=request.user)
+        try:
+            if not form.is_valid():
+                raise TripSaveError
+            trip = work_out_trip(
+                user=request.user, zone=find_zone(form.cleaned_data["start_location"]),
+                **form.cleaned_data,
+            )
+        except TripSaveError as error:
+            if str(error):
+                form.add_error(None, str(error))
+            return render(request, "fuelfare/trip_form.html", {"form": form})
+
+        fields = {name: data[name] for name in form.fields if data.get(name)}
+
+        def link(vehicle=trip.vehicle, round_trip=trip.is_round_trip):
+            changed = dict(fields, vehicle=vehicle.pk)
+            changed.pop("is_round_trip", None)
+            if round_trip:
+                changed["is_round_trip"] = "on"
+            if vehicle != trip.vehicle:
+                # That car has its own tank, and maybe a different fuel.
+                changed.pop("starting_fuel_litres", None)
+                if vehicle.fuel_type_id != trip.vehicle.fuel_type_id:
+                    changed.pop("price_cents", None)
+                    changed.pop("auto_price_cents", None)
+            return f"{reverse('trip-results')}?{urlencode(changed)}"
+
+        return render(request, "fuelfare/trip_detail.html", {
+            "fields": fields,
+            "edit_url": f"{reverse('trip-create')}?{urlencode(fields)}",
+            **results_context(trip, link),
+        })
+
 class TripCreateView(LoginRequiredMixin, TripFormMixin, FormView):
     form_class = TripForm
     template_name = "fuelfare/trip_form.html"
+
+    def get_initial(self):
+        """Fill the form from the address, for Edit Trip and the home page's calculator."""
+        asked = self.request.GET
+        initial = {name: asked[name] for name in TripForm.base_fields if asked.get(name)}
+        initial["is_round_trip"] = "is_round_trip" in asked
+        return initial
 
     def form_valid(self, form):
         data = form.cleaned_data
@@ -117,7 +263,14 @@ class TripDeleteView(DriverTripMixin, DeleteView):
     context_object_name = "trip"
     success_url = reverse_lazy("trip-list")
 
+def my_garage(user):
+    if not user.is_authenticated:
+        return []
+    return GarageVehicle.objects.filter(user=user).select_related("vehicle")
+
 class VehicleSearchView(ListView):
+    """The Add Vehicle page: pick a car from the official list."""
+
     max_results = 100
     template_name = "fuelfare/vehicle_search.html"
     context_object_name = "vehicles"
@@ -125,7 +278,7 @@ class VehicleSearchView(ListView):
     def get_queryset(self):
         self.form = VehicleSearchForm(self.request.GET or None)
         self.match_count = None
-        vehicles = Vehicle.objects.select_related("fuel_type")
+        vehicles = Vehicle.objects.filter(is_custom=False).select_related("fuel_type")
         zone = None
 
         if self.form.is_bound and not self.form.is_valid():
@@ -142,9 +295,11 @@ class VehicleSearchView(ListView):
                 vehicles = vehicles.filter(make=data["make"])
             if data["model"]:
                 vehicles = vehicles.filter(model=data["model"])
+            if data["engine"]:
+                vehicles = vehicles.filter(pk=data["engine"])
 
-        # Default to NS Zone 5 when no zone is picked
-        self.zone = zone or PriceZone.objects.filter(name="NS Zone 5").first()
+        # Default to the driver's own zone when no zone is picked
+        self.zone = zone or home_zone(self.request.user)
 
         # There are thousands of vehicles, so wait until the driver picks something.
         if not (self.form.is_valid() and any(data[f] for f in ("year", "make", "model"))):
@@ -179,6 +334,11 @@ class VehicleSearchView(ListView):
         context["zone"] = self.zone
         context["match_count"] = self.match_count
         context["max_results"] = self.max_results
+        # The exact car, once it's picked
+        picked = self.form.is_valid() and self.form.cleaned_data["engine"]
+        context["vehicle"] = context["vehicles"][0] if picked else None
+        context["car_form"] = GarageVehicleForm()
+        context["garage"] = my_garage(self.request.user)
         return context
 
 class GarageAddView(LoginRequiredMixin, FormView):
@@ -187,7 +347,7 @@ class GarageAddView(LoginRequiredMixin, FormView):
 
     def setup(self, request, *args, **kwargs):
         super().setup(request, *args, **kwargs)
-        self.vehicle = get_object_or_404(Vehicle, pk=kwargs["vehicle_pk"])
+        self.vehicle = get_object_or_404(Vehicle, pk=kwargs["vehicle_pk"], is_custom=False)
 
     def get_initial(self):
         return {"tank_litres": self.vehicle.tank_litres}
@@ -195,6 +355,7 @@ class GarageAddView(LoginRequiredMixin, FormView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["vehicle"] = self.vehicle
+        context["garage"] = my_garage(self.request.user)
         return context
 
     def form_valid(self, form):
@@ -203,6 +364,21 @@ class GarageAddView(LoginRequiredMixin, FormView):
         except GarageError as error:
             form.add_error(None, str(error))
             return self.form_invalid(form)
+        return redirect("garage-list")
+
+class OwnVehicleView(LoginRequiredMixin, FormView):
+    """Enter It Yourself: for a car that isn't in the official list."""
+
+    form_class = OwnVehicleForm
+    template_name = "fuelfare/garage_own.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["garage"] = my_garage(self.request.user)
+        return context
+
+    def form_valid(self, form):
+        add_own_vehicle(self.request.user, **form.cleaned_data)
         return redirect("garage-list")
 
 class GarageListView(LoginRequiredMixin, ListView):
@@ -225,17 +401,16 @@ class GarageListView(LoginRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["totals"] = Trip.objects.filter(user=self.request.user).aggregate(
-            trip_count=Count("id"),
-            total_spent=Sum("total_cost"),
-        )
+        context["totals"] = trip_totals(self.request.user)
         return context
 
 class DriverGarageMixin(LoginRequiredMixin):
     """Drivers can only change their own garage."""
 
     def get_queryset(self):
-        return GarageVehicle.objects.filter(user=self.request.user).select_related("vehicle")
+        return GarageVehicle.objects.filter(user=self.request.user).select_related(
+            "vehicle__fuel_type"
+        )
 
 
 class GarageUpdateView(DriverGarageMixin, UpdateView):
@@ -252,3 +427,102 @@ class GarageDeleteView(DriverGarageMixin, DeleteView):
     template_name = "fuelfare/garage_confirm_delete.html"
     context_object_name = "car"
     success_url = reverse_lazy("garage-list")
+
+    def form_valid(self, form):
+        remove_from_garage(self.object)
+        return redirect(self.success_url)
+
+
+class HomeView(TemplateView):
+    template_name = "home.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        context["form"] = TripForm(user=user)
+        context["local_price"] = (
+            newest_prices(home_zone(user)).filter(fuel_type__name="Regular").first()
+        )
+        if user.is_authenticated:
+            context["trips"] = Trip.objects.filter(user=user).order_by("-created_at")[:3]
+        return context
+
+
+class GasPricesView(TemplateView):
+    """This week's maximum prices in every zone, and a way to look up a town's zone."""
+
+    template_name = "fuelfare/gas_prices.html"
+    fuels = ["Regular", "Premium", "Diesel"]
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        zone = home_zone(self.request.user)
+        town = self.request.GET.get("town", "").strip()
+        if town:
+            try:
+                context["town_zone"] = zone = find_zone(town)
+            except TripSaveError as error:
+                context["town_error"] = str(error)
+
+        prices = {}  # {zone: {fuel name: GasPrice}}
+        for price in newest_prices():
+            prices.setdefault(price.zone, {})[price.fuel_type.name] = price
+        context.update({
+            "town": town,
+            "town_price": prices.get(zone, {}).get("Regular"),
+            "your_zone": zone,
+            "fuels": self.fuels,
+            "rows": [
+                (row_zone, [found.get(fuel) for fuel in self.fuels])
+                for row_zone, found in prices.items()
+            ],
+            "updated": max(
+                (p.week_start for found in prices.values() for p in found.values()), default=None
+            ),
+            "places": TripForm.places(),
+        })
+        return context
+
+
+class AccountView(LoginRequiredMixin, View):
+    """Change your username, email, or password. The password is only checked if it's filled in."""
+
+    def show(self, account_form, password_form):
+        user = self.request.user
+        return render(self.request, "fuelfare/account.html", {
+            "account_form": account_form,
+            "password_form": password_form,
+            "totals": trip_totals(user),
+            "car_count": user.garage_vehicles.count(),
+        })
+
+    def get(self, request):
+        return self.show(AccountForm(instance=request.user), PasswordChangeForm(request.user))
+
+    def post(self, request):
+        # A separate copy, so a rejected username never shows up in the top bar.
+        user = get_user_model().objects.get(pk=request.user.pk)
+        account_form = AccountForm(request.POST, instance=user)
+        changing_password = any(request.POST.get(name) for name in PasswordChangeForm.base_fields)
+        password_form = PasswordChangeForm(user, request.POST if changing_password else None)
+
+        if account_form.is_valid() and (not changing_password or password_form.is_valid()):
+            account_form.save()
+            if changing_password:
+                password_form.save()
+                update_session_auth_hash(request, user)  # stay logged in
+            messages.success(request, "Your changes are saved.")
+            return redirect("account")
+        return self.show(account_form, password_form)
+
+
+class ContactView(CreateView):
+    """Messages are saved in the database. They're read in the admin site."""
+
+    form_class = ContactForm
+    template_name = "fuelfare/contact.html"
+    success_url = reverse_lazy("contact")
+
+    def form_valid(self, form):
+        messages.success(self.request, "Thanks! Your message was sent.")
+        return super().form_valid(form)

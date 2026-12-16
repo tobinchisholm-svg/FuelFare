@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Help — FuelFare{% endblock %}
+{% block content %}
+<div class="title"><div>
+  <h1>Help</h1>
+  <p class="grey">Quick answers about how FuelFare works.</p>
+</div></div>
+<div class="questions">
+  <details class="card" open>
+    <summary>How is my trip cost worked out?<span class="chevron"></span></summary>
+    <p>We take your distance, how much gas your car uses, and the gas price where you start. Round trips count the distance twice.</p>
+  </details>
+  <details class="card">
+    <summary>Where do the gas prices come from?<span class="chevron"></span></summary>
+    <p>The Nova Scotia Energy Board sets the lowest and highest price for each of the six zones, normally every Friday. FuelFare uses the highest price, so your trip shouldn't cost more than we say because of the pump price.</p>
+  </details>
+  <details class="card">
+    <summary>Can I use a different gas price?<span class="chevron"></span></summary>
+    <p>Yes. Type over the gas price when you calculate a trip. It only changes that trip. “Use zone price” puts it back.</p>
+  </details>
+  <details class="card">
+    <summary>How do you know if I need to stop for gas?<span class="chevron"></span></summary>
+    <p>We compare the gas your trip needs with the size of your tank, and keep 10% of the tank in reserve. If you don't say how much gas you have, we assume you leave with a full tank.</p>
+  </details>
+  <details class="card">
+    <summary>What if I don't know my tank size?<span class="chevron"></span></summary>
+    <p>Leave it blank. Your trip cost still works, but we can't tell you if you'll need to stop. It's in your owner's manual, and you can add it later from My Garage.</p>
+  </details>
+  <details class="card">
+    <summary>What if my car isn't in the list?<span class="chevron"></span></summary>
+    <p>Go to Add Vehicle and pick “Enter it yourself”. The list has gas and diesel cars from 1995 to 2026. It doesn't have electric cars or plug-in hybrids.</p>
+  </details>
+</div>
+<p class="grey">Still stuck? <a class="bold" style="color:var(--ink)" href="{% url 'contact' %}">Contact us</a></p>
+{% endblock %}

@@ -1,0 +1,8 @@
+{# One label and box. Optional: unit, help #}
+<div class="field{% if field.field.locked %} locked{% endif %}">
+  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  <div class="box">{{ field }}{% if unit %}<span class="unit">{{ unit }}</span>{% endif %}</div>
+  {% if field.help_text %}<p class="help" id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</p>{% endif %}
+  {% if help %}<p class="help">{{ help }}</p>{% endif %}
+  {{ field.errors }}
+</div>

@@ -1,57 +1,54 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Find your vehicle — FuelFare{% endblock %}
+{% block title %}Add Vehicle — FuelFare{% endblock %}
 {% block content %}
-<h2>Find your vehicle</h2>
-<p>Pick a year, make and model, then add the version that matches your car's engine and transmission.</p>
-
-<form method="get" id="vehicle-search">
-  {{ form.non_field_errors }}
-  {% for field in form %}
-    <div>
-      {{ field.label_tag }}
-      {{ field }}
-      {{ field.errors }}
-    </div>
-  {% endfor %}
-  <button type="submit">Search</button>
-  <a href="{% url 'vehicle-search' %}">Clear</a>
-</form>
-
-<div id="results" aria-live="polite">
-{% if match_count is not None %}
-  <p>{{ match_count }} version{{ match_count|pluralize }} found.
-  {% if match_count > max_results %}Showing the {{ max_results }} cheapest to drive. Pick a model to narrow it down.{% endif %}
-  {% if zone %}Costs use current gas prices in {{ zone }}.{% endif %}</p>
-  <table>
-    <thead>
-      <tr>
-        <th>Vehicle</th>
-        <th>Cylinders</th>
-        <th>Transmission</th>
-        <th>Fuel</th>
-        <th>L/100 km</th>
-        <th>Cost per 100 km</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for vehicle in vehicles %}
-        <tr>
-          <td>{{ vehicle }}</td>
-          <td>{{ vehicle.cylinders }}</td>
-          <td>{{ vehicle.transmission_name }}</td>
-          <td>{{ vehicle.fuel_type }}</td>
-          <td>{{ vehicle.combined_l_100km }}</td>
-          <td>{% if vehicle.cost_per_100km %}${{ vehicle.cost_per_100km|floatformat:2 }}{% else %}No price{% endif %}</td>
-          <td><a href="{% url 'garage-add' vehicle.pk %}">Add to my garage</a></td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="7">No vehicles match your search.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-{% endif %}
+<div class="title">
+  <div>
+    <p class="crumb"><a href="{% url 'garage-list' %}">My Garage</a> › Add Vehicle</p>
+    <h1>Add Vehicle</h1>
+    <p class="grey">Pick your car and we'll fill in the fuel economy.</p>
+  </div>
 </div>
-<script src="{% static 'fuelfare/vehicle_search.js' %}" defer></script>
+<div class="columns">
+  <div class="stack">
+    <div class="card form-card">
+      <form class="stack" method="get" id="vehicle-search" autocomplete="off">
+        <div class="pair">
+          <div class="field"><label for="id_year">1. Year</label><div class="box">{{ form.year }}</div></div>
+          <div class="field{% if form.make.field.locked %} locked{% endif %}"><label for="id_make">2. Make</label><div class="box">{{ form.make }}</div></div>
+        </div>
+        <div class="pair">
+          <div class="field{% if form.model.field.locked %} locked{% endif %}"><label for="id_model">3. Model</label><div class="box">{{ form.model }}</div></div>
+          <div class="field{% if form.engine.field.locked %} locked{% endif %}"><label for="id_engine">4. Engine / trim</label><div class="box">{{ form.engine }}</div></div>
+        </div>
+        {% if form.errors %}<p class="errorlist">That car isn't in the list. Pick again.</p>{% endif %}
+        <p class="danger small bold" id="search-message" role="alert"></p>
+        <noscript><button class="button plain" type="submit">Next</button></noscript>
+      </form>
+      {# These two belong to the Save form below. #}
+      <div class="pair">
+        <div class="field"><label for="id_nickname">Nickname (optional)</label><div class="box"><input type="text" name="nickname" id="id_nickname" maxlength="40" form="car-form"></div></div>
+        <div class="field"><label for="id_tank_litres">Tank size (optional)</label><div class="box"><input type="number" name="tank_litres" id="id_tank_litres" min="10" max="250" step="0.1" form="car-form" aria-describedby="tank-help"><span class="unit">L</span></div><p class="help" id="tank-help">{{ car_form.tank_litres.help_text }}</p></div>
+      </div>
+    </div>
+    <div class="buttons">
+      <div id="save-car">
+        <form method="post" id="car-form"{% if vehicle %} action="{% url 'garage-add' vehicle.pk %}"{% endif %}>
+          {% csrf_token %}
+          <button class="button wide" type="submit"{% if not vehicle %} disabled{% endif %}>Save to My Garage</button>
+        </form>
+      </div>
+      <a class="button plain mid" href="{% url 'garage-list' %}">Cancel</a>
+      <a class="small" href="{% url 'garage-own' %}">Can't find your car? Enter it yourself</a>
+    </div>
+  </div>
+  <div class="stack">
+    <section class="card preview" aria-live="polite">
+      <h2>Vehicle preview</h2>
+      <div class="stack" style="gap:14px" id="preview">{% include "fuelfare/vehicle_preview.html" %}</div>
+    </section>
+    {% include "fuelfare/in_garage.html" %}
+  </div>
+</div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'fuelfare/vehicle_search.js' %}" type="module"></script>{% endblock %}

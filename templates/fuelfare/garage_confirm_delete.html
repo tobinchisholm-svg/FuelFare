@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Remove vehicle — FuelFare{% endblock %}
 {% block content %}
-<h2>Remove {{ car }} from your garage?</h2>
-<p>Your saved trips with this vehicle won't be deleted.</p>
-<form method="post">
-  {% csrf_token %}
-  <button type="submit">Yes, remove</button>
-  <a href="{% url 'garage-list' %}">Cancel</a>
-</form>
+<section class="card raised dialog-card">
+  <div>
+    <h1 id="popup-title">Remove {{ car }} from your garage?</h1>
+    <p class="grey">Your saved trips with this vehicle won't be deleted.</p>
+  </div>
+  <form class="buttons" method="post">
+    {% csrf_token %}
+    <button class="button" type="submit">Yes, Remove</button>
+    <a class="button plain" href="{% url 'garage-list' %}" data-cancel>Cancel</a>
+  </form>
+</section>
 {% endblock %}

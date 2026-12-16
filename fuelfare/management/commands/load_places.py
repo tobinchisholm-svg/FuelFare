@@ -35,17 +35,18 @@ class Command(BaseCommand):
             number: PriceZone.objects.get_or_create(name=f"NS Zone {number}")[0]
             for number in {place["zone"] for place in places}
         }
-        # Adds new places, and updates the zone of ones that already exist.
+        # Adds new places, and updates the zone and position of ones that already exist.
         ZoneArea.objects.bulk_create(
             [
                 ZoneArea(
                     zone=zones[place["zone"]], province="NS",
                     county=place["county"], community=place["name"],
+                    latitude=float(place["latitude"]), longitude=float(place["longitude"]),
                 )
                 for place in places
             ],
             update_conflicts=True,
             unique_fields=["province", "county", "community"],
-            update_fields=["zone"],
+            update_fields=["zone", "latitude", "longitude"],
         )
         self.stdout.write(self.style.SUCCESS(f"{len(places)} places loaded."))

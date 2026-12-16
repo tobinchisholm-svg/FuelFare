@@ -18,17 +18,22 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import TemplateView
 from fuelfare.views import (
+    AccountView,
+    ContactView,
     GarageAddView,
     GarageDeleteView,
     GarageListView,
     GarageUpdateView,
+    GasPricesView,
+    HomeView,
+    OwnVehicleView,
     VehicleSearchView,
 )
 
 
 urlpatterns = [
        path("admin/", admin.site.urls),
-       path("", TemplateView.as_view(template_name="home.html"), name="home"),
+       path("", HomeView.as_view(), name="home"),
        path("trips/", include("fuelfare.urls")),
        path("accounts/", include("django.contrib.auth.urls")),
        path("vehicles/", VehicleSearchView.as_view(), name="vehicle-search"),
@@ -36,4 +41,9 @@ urlpatterns = [
        path("garage/", GarageListView.as_view(), name="garage-list"),
        path("garage/update/<int:pk>/", GarageUpdateView.as_view(), name="garage-update"),
        path("garage/delete/<int:pk>/", GarageDeleteView.as_view(), name="garage-delete"),
+       path("garage/own/", OwnVehicleView.as_view(), name="garage-own"),
+       path("prices/", GasPricesView.as_view(), name="gas-prices"),
+       path("account/", AccountView.as_view(), name="account"),
+       path("help/", TemplateView.as_view(template_name="fuelfare/help.html"), name="help"),
+       path("contact/", ContactView.as_view(), name="contact"),
 ]

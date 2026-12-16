@@ -1,0 +1,14 @@
+{# A car's details. Needs vehicle, which can be empty. #}
+<div class="car-picture" aria-hidden="true">
+  <svg viewBox="0 0 150 60" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M24 46H12q-4 0-4-5V32q0-5 6-6l22-4L52 9q3-2 7-2h32q5 0 9 3l16 12 18 4q8 2 8 9v7q0 4-5 4h-9M52 46h48M40 22h74M78 7v15"/><circle cx="38" cy="46" r="10"/><circle cx="114" cy="46" r="10"/></svg>
+</div>
+<p class="bold">{% if vehicle %}{{ vehicle }}{% else %}Pick a car to see its details{% endif %}</p>
+<dl class="stats" style="margin:0">
+  <div><dt>Combined</dt><dd>{% if vehicle %}{{ vehicle.combined_l_100km }} L{% else %}—{% endif %}</dd></div>
+  <div><dt>City</dt><dd>{% if vehicle.city_l_100km %}{{ vehicle.city_l_100km }} L{% else %}—{% endif %}</dd></div>
+  <div><dt>Highway</dt><dd>{% if vehicle.highway_l_100km %}{{ vehicle.highway_l_100km }} L{% else %}—{% endif %}</dd></div>
+  <div><dt>Fuel</dt><dd>{{ vehicle.fuel_type|default:"—" }}</dd></div>
+  <div><dt>Transmission</dt><dd>{{ vehicle.transmission_name|default:"—" }}</dd></div>
+  {% if vehicle.cost_per_100km %}<div><dt>Per 100 km</dt><dd>${{ vehicle.cost_per_100km|floatformat:2 }}</dd></div>{% endif %}
+</dl>
+{% if vehicle %}<p class="tiny grey">City, highway and combined are litres per 100 km.</p>{% endif %}

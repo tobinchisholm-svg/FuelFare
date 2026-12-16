@@ -1,0 +1,17 @@
+{# The list of cars on a trip form. Needs form. #}
+{% url 'vehicle-search' as add_url %}
+{% url 'garage-list' as garage_url %}
+<div class="field{% if not user.is_authenticated %} locked{% endif %}">
+  <label for="id_vehicle">Vehicle</label>
+  <div class="box">
+    <select name="vehicle" id="id_vehicle" required data-add-url="{{ add_url }}" data-garage-url="{{ garage_url }}"{% if not user.is_authenticated %} disabled{% endif %}{% if form.vehicle.errors %} aria-invalid="true"{% endif %}>
+      {% if user.is_authenticated %}
+        {% for option in form.vehicle %}{{ option.tag }}{% endfor %}
+      {% else %}
+        <option value="">Log in to pick your car</option>
+      {% endif %}
+    </select>
+  </div>
+  {% if user.is_authenticated and not form.garage %}<p class="help">Your garage is empty. <a href="{{ add_url }}">Add your car</a> first.</p>{% endif %}
+  {{ form.vehicle.errors }}
+</div>

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Account — FuelFare{% endblock %}
+{% block content %}
+<div class="title"><div>
+  <h1>Account</h1>
+  <p class="grey">Signed in as {{ user.username }}.</p>
+</div></div>
+<div class="columns">
+  <div class="stack">
+    <form class="card form-card" method="post" id="account-form">
+      {% csrf_token %}
+      <h2>Your details</h2>
+      <div class="pair">{% include "fuelfare/field.html" with field=account_form.username %}{% include "fuelfare/field.html" with field=account_form.email %}</div>
+      <hr>
+      <div><h2>Change password</h2><p class="small grey" style="margin-top:4px">Leave these blank to keep your password.</p></div>
+      <div class="field"><label for="id_old_password">Current password</label><div class="box"><input type="password" name="old_password" id="id_old_password" autocomplete="current-password"></div>{{ password_form.old_password.errors }}</div>
+      <div class="pair">
+        <div class="field"><label for="id_new_password1">New password</label><div class="box"><input type="password" name="new_password1" id="id_new_password1" autocomplete="new-password"></div>{{ password_form.new_password1.errors }}</div>
+        <div class="field"><label for="id_new_password2">New password again</label><div class="box"><input type="password" name="new_password2" id="id_new_password2" autocomplete="new-password"></div>{{ password_form.new_password2.errors }}</div>
+      </div>
+    </form>
+    <div class="buttons">
+      <button class="button wide" type="submit" form="account-form">Save Changes</button>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="button plain mid" type="submit">Log Out</button></form>
+    </div>
+  </div>
+  <section class="card">
+    <h3>Your totals</h3>
+    <dl class="stats two" style="margin:0">
+      <div><dt>Vehicles</dt><dd>{{ car_count }}</dd></div>
+      <div><dt>Trips</dt><dd>{{ totals.trip_count }}</dd></div>
+      <div><dt>Fuel used</dt><dd>{{ totals.total_litres|default:0 }} L</dd></div>
+      <div><dt>Total spent</dt><dd>${{ totals.total_spent|default:"0.00" }}</dd></div>
+    </dl>
+    <p class="links"><a href="{% url 'garage-list' %}">My Garage</a><a href="{% url 'trip-list' %}">Saved Trips</a></p>
+  </section>
+</div>
+{% endblock %}

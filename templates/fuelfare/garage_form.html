@@ -1,11 +1,32 @@
 {% extends "base.html" %}
-{% block title %}Edit car — FuelFare{% endblock %}
+{% load static %}
+{% block title %}Edit Vehicle — FuelFare{% endblock %}
 {% block content %}
-<h2>Edit {{ car.vehicle }}</h2>
-<form method="post">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <button type="submit">Save</button>
-  <a href="{% url 'garage-list' %}">Cancel</a>
-</form>
+<div class="title">
+  <div>
+    <p class="crumb"><a href="{% url 'garage-list' %}">My Garage</a> › Edit Vehicle</p>
+    <h1>Edit Vehicle</h1>
+    <p class="grey">Change the nickname or tank size.</p>
+  </div>
+</div>
+<div class="columns">
+  <form class="stack" method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="card form-card">
+      <h2>{{ car.vehicle }}</h2>
+      <div class="pair">
+        {% include "fuelfare/field.html" with field=form.nickname %}
+        {% include "fuelfare/field.html" with field=form.tank_litres unit="L" %}
+      </div>
+    </div>
+    <div class="buttons">
+      <button class="button wide" type="submit">Save Changes</button>
+      <a class="button plain mid" href="{% url 'garage-list' %}">Cancel</a>
+      <a class="small danger" href="{% url 'garage-delete' car.pk %}" data-popup>Remove from My Garage</a>
+    </div>
+  </form>
+  <section class="card preview"><h2>Your vehicle</h2>{% include "fuelfare/vehicle_preview.html" with vehicle=car.vehicle %}</section>
+</div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'fuelfare/popups.js' %}" type="module"></script>{% endblock %}

@@ -1,17 +1,36 @@
 {% extends "base.html" %}
-{% block title %}My trips — FuelFare{% endblock %}
+{% load static %}
+{% block title %}Saved Trips — FuelFare{% endblock %}
 {% block content %}
-<h2>My trips</h2>
-<p><a href="{% url 'trip-create' %}">Plan a trip</a></p>
-{% for trip in trips %}
-  <article>
-    <h3><a href="{% url 'trip-detail' trip.pk %}">{{ trip }}</a></h3>
-    <p>{{ trip.start_location }} to {{ trip.destination }}</p>
-    <p>Date: {{ trip.trip_date }}</p>
-    <p>Vehicle: {{ trip.vehicle }}</p>
-    <p>Total cost: ${{ trip.total_cost }}</p>
-  </article>
-{% empty %}
-  <p>No trips yet.</p>
-{% endfor %}
+<div class="title">
+  <div>
+    <h1>Saved Trips</h1>
+    <p class="grey">Every trip you saved and what it cost.</p>
+  </div>
+  <a class="button" href="{% url 'trip-create' %}">Calculate Trip</a>
+</div>
+{% if trips %}
+<div class="trip-list">
+  {% for trip in trips %}
+    <article class="card trip-row">
+      <div>
+        <h2>{{ trip }}</h2>
+        <p class="grey">{{ trip.start_location }} → {{ trip.destination }}{% if trip.is_round_trip %} and back{% endif %}</p>
+      </div>
+      <div><p>{{ trip.trip_date|date:"M j, Y" }}</p><p class="grey">{{ trip.vehicle }}</p></div>
+      <div><p>{{ trip.distance_km|floatformat }} km{% if trip.is_round_trip %} each way{% endif %}</p><p class="grey">{{ trip.litres_used }} L</p></div>
+      <p class="price">${{ trip.total_cost }}</p>
+      <div class="links">
+        <a href="{% url 'trip-detail' trip.pk %}" aria-label="View {{ trip }}">View</a>
+        <a href="{% url 'trip-update' trip.pk %}" aria-label="Edit {{ trip }}">Edit</a>
+        <a class="danger" href="{% url 'trip-delete' trip.pk %}" aria-label="Delete {{ trip }}" data-popup>Delete</a>
+      </div>
+    </article>
+  {% endfor %}
+</div>
+<div class="list-totals"><span>{{ totals.trip_count }} trip{{ totals.trip_count|pluralize }}</span><span>Total spent: <b>${{ totals.total_spent }}</b></span></div>
+{% else %}
+<section class="card"><h2>No trips yet</h2><p class="grey">Work out a trip, then press Save Trip to keep it here.</p></section>
+{% endif %}
 {% endblock %}
+{% block scripts %}<script src="{% static 'fuelfare/popups.js' %}" type="module"></script>{% endblock %}

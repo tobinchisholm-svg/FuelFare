@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Enter It Yourself — FuelFare{% endblock %}
+{% block content %}
+<div class="title">
+  <div>
+    <p class="crumb"><a href="{% url 'garage-list' %}">My Garage</a> › <a href="{% url 'vehicle-search' %}">Add Vehicle</a> › Enter it yourself</p>
+    <h1>Enter It Yourself</h1>
+    <p class="grey">Use this if your car isn't in our list.</p>
+  </div>
+</div>
+<div class="columns">
+  <form class="stack" method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="card form-card">
+      <div class="pair">{% include "fuelfare/field.html" with field=form.year %}{% include "fuelfare/field.html" with field=form.make %}</div>
+      <div class="pair">{% include "fuelfare/field.html" with field=form.model %}{% include "fuelfare/field.html" with field=form.fuel_type %}</div>
+      {% include "fuelfare/field.html" with field=form.combined_l_100km unit="L/100 km" %}
+      <div class="pair">{% include "fuelfare/field.html" with field=form.city_l_100km unit="L/100 km" %}{% include "fuelfare/field.html" with field=form.highway_l_100km unit="L/100 km" %}</div>
+      <div class="pair">{% include "fuelfare/field.html" with field=form.nickname %}{% include "fuelfare/field.html" with field=form.tank_litres unit="L" %}</div>
+    </div>
+    <div class="buttons">
+      <button class="button wide" type="submit">Save to My Garage</button>
+      <a class="button plain mid" href="{% url 'garage-list' %}">Cancel</a>
+      <a class="small" href="{% url 'vehicle-search' %}">Back to the car list</a>
+    </div>
+  </form>
+  <div class="stack">
+    <section class="card">
+      <h2>Where to find it</h2>
+      <p class="grey">Fuel economy: your dashboard, or the sticker the car came with.</p>
+      <p class="grey">Tank size and fuel type: the owner's manual.</p>
+    </section>
+    {% include "fuelfare/in_garage.html" %}
+  </div>
+</div>
+{% endblock %}

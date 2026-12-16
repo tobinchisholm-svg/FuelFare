@@ -1,20 +1,64 @@
 {% extends "base.html" %}
-{% block title %}FuelFare — Home{% endblock %}
+{% load static fuelfare_extras %}
+{% block title %}FuelFare — What will your trip cost?{% endblock %}
 {% block content %}
-<h2>Welcome to FuelFare</h2>
-<p>FuelFare works out what a trip in Nova Scotia will cost in gas, based on your vehicle's fuel economy and the current regulated gas price in your zone.</p>
+<section class="hero">
+  <div>
+    <h1>What will your trip cost?</h1>
+    <p class="grey">Gas cost for any trip, based on your car and local gas prices.</p>
+    <div class="price-bar">
+      {% if local_price %}
+        <span class="grey">{{ local_price.zone|short_zone }} gas price: <b style="color:var(--ink)">{{ local_price.price_per_litre|cents }}¢/L</b> · Updated {{ local_price.week_start|days_ago }}</span>
+      {% else %}
+        <span class="grey">No gas prices have been loaded yet.</span>
+      {% endif %}
+      <a class="bold" href="{% url 'gas-prices' %}">View Prices</a>
+    </div>
+  </div>
 
-<h3>How it works</h3>
-<ol>
-  <li><a href="{% url 'vehicle-search' %}">Find your vehicle</a> and compare cost per 100 km.</li>
-  <li>Add it to <a href="{% url 'garage-list' %}">your garage</a>.</li>
-  <li><a href="{% url 'trip-create' %}">Plan a trip</a> to get the fuel used and total cost.</li>
-  <li>See past trips and spending in <a href="{% url 'trip-list' %}">My trips</a> and your garage.</li>
-</ol>
+  <form class="card form-card calculator red-edge" id="trip-form" method="get" action="{% url 'trip-results' %}" data-price-url="{% url 'trip-price' %}">
+    <h2>Trip Calculator</h2>
+    <input type="hidden" name="trip_date" value="{% now 'Y-m-d' %}">
+    {{ form.auto_price_cents }}
+    {% include "fuelfare/field.html" with field=form.start_location %}
+    {% include "fuelfare/field.html" with field=form.destination %}
+    {% include "fuelfare/vehicle_field.html" %}
+    <div class="pair">
+      {% include "fuelfare/field.html" with field=form.distance_km unit="km" %}
+      <div>
+        {% include "fuelfare/field.html" with field=form.price_cents unit="¢/L" %}
+      </div>
+    </div>
+    {% if user.is_authenticated %}
+    <div class="tiny grey">
+      <span id="price-info" role="status">Leave the gas price blank to use the zone price.</span>
+      <button class="link-button bold" type="button" id="use-zone-price" hidden>Use zone price</button>
+      <p class="danger bold" id="price-warning" role="alert"></p>
+    </div>
+    {% endif %}
+    <button class="button full" type="submit">Calculate Trip</button>
+    <p class="more"><button class="link-button" type="submit" formaction="{% url 'trip-create' %}" formnovalidate>Add a date, round trip or fuel in your tank</button></p>
+  </form>
+</section>
 
-{% if not user.is_authenticated %}
-<h3>Try the demo</h3>
-<p>Log in as <strong>sample_driver</strong> or <strong>sample_commuter</strong>. The password is the <code>FUELFARE_DEMO_PASSWORD</code> value in your <code>.env</code> (set when you run <code>seed_fuelfare</code>).</p>
-<p><a href="{% url 'login' %}">Log in</a></p>
-{% endif %}
+<div class="section-head">
+  <h2>Saved Trips</h2>
+  <a class="bold" href="{% url 'trip-list' %}">View all →</a>
+</div>
+<div class="trip-cards">
+  {% for trip in trips %}
+    <a class="card trip-card" href="{% url 'trip-detail' trip.pk %}">
+      <h3>{{ trip }}</h3>
+      <p class="small grey">{{ trip.distance_km|floatformat }} km{% if trip.is_round_trip %} each way{% endif %} · ${{ trip.total_cost }}</p>
+    </a>
+  {% empty %}
+    <p class="grey">{% if user.is_authenticated %}Trips you save will show up here.{% else %}<a href="{% url 'login' %}">Log in</a> to see your saved trips.{% endif %}</p>
+  {% endfor %}
+</div>
+{% include "fuelfare/places.html" with places=form.places %}
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'fuelfare/dropdowns.js' %}" type="module"></script>
+<script src="{% static 'fuelfare/places.js' %}" type="module"></script>
+{% if user.is_authenticated %}<script src="{% static 'fuelfare/trip_price.js' %}" type="module"></script>{% endif %}
 {% endblock %}

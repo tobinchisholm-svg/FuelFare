@@ -24,6 +24,9 @@ class FuelType(models.Model):
 # What it does: supplies the fuel ratings used in trip calculations. 
 # The combined rating (L/100 km) is the one used for trip fuel use and range.
 # tank_litres is the fuel tank size, used for gas stops and rule 12.
+# is_custom marks a vehicle a driver entered themselves because it isn't in the
+# official data. Those never show up in the shared catalogue, and the details
+# the driver isn't asked for are left blank.
 # Rules: each exact vehicle configuration can only exist once, and all fuel
 # ratings must be above 0. A vehicle can't be deleted while a garage entry or
 # trip uses it.
@@ -36,11 +39,17 @@ class Vehicle(models.Model):
     year = models.PositiveSmallIntegerField()
     make = models.CharField(max_length=50)
     model = models.CharField(max_length=80)
-    engine_litres = models.DecimalField(max_digits=3, decimal_places=1)
-    cylinders = models.PositiveSmallIntegerField()
-    transmission = models.CharField(max_length=20)
-    city_l_100km = models.DecimalField(max_digits=4, decimal_places=1)
-    highway_l_100km = models.DecimalField(max_digits=4, decimal_places=1)
+    engine_litres = models.DecimalField(
+        max_digits=3, decimal_places=1, null=True, blank=True
+    )
+    cylinders = models.PositiveSmallIntegerField(null=True, blank=True)
+    transmission = models.CharField(max_length=20, blank=True)
+    city_l_100km = models.DecimalField(
+        max_digits=4, decimal_places=1, null=True, blank=True
+    )
+    highway_l_100km = models.DecimalField(
+        max_digits=4, decimal_places=1, null=True, blank=True
+    )
     combined_l_100km = models.DecimalField(max_digits=4, decimal_places=1)
     tank_litres = models.DecimalField(
         max_digits=4,
@@ -48,9 +57,7 @@ class Vehicle(models.Model):
         null=True,
         blank=True,
     )
-
-
-    
+    is_custom = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-year", "make", "model"]
@@ -86,7 +93,8 @@ class Vehicle(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.year} {self.make} {self.model} {self.engine_litres}L"
+        name = f"{self.year} {self.make} {self.model}"
+        return f"{name} {self.engine_litres}L" if self.engine_litres else name
 
     @property
     def transmission_name(self):
@@ -119,7 +127,8 @@ class PriceZone(models.Model):
 # What it is: a county or community that belongs to a price zone.
 # What it does: lets the app work out which zone a location is in, so it can
 # price a trip's starting point and each suggested gas station. A community is
-# only needed for counties that are split between zones.
+# only needed for counties that are split between zones. The latitude and
+# longitude put the community on the route map.
 # Rules: each province, county, and community combination can only exist once.
 class ZoneArea(models.Model):
     zone = models.ForeignKey(
@@ -131,6 +140,8 @@ class ZoneArea(models.Model):
     county = models.CharField(max_length=60)
     # A blank community means the area covers the whole county.
     community = models.CharField(max_length=80, blank=True)
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
 
     class Meta:
         ordering = ["province", "county", "community"]
@@ -360,7 +371,11 @@ class Trip(models.Model):
         ]
 
     def __str__(self):
-        return self.name or f"{self.start_location} to {self.destination}"
+        if self.name:
+            return self.name
+        # Just the towns: "Lunenburg, Lunenburg County" is too long for a title.
+        start, end = (place.split(",")[0] for place in (self.start_location, self.destination))
+        return f"{start} to {end}"
 
 
 # TripFuelStop
@@ -417,3 +432,27 @@ class TripFuelStop(models.Model):
 
     def __str__(self):
         return f"Stop {self.stop_order}: {self.station_name}"
+
+
+# ContactMessage
+# What it is: a message someone sent from the Contact page.
+# What it does: keeps the message so it can be read in the admin site.
+class ContactMessage(models.Model):
+    class Topic(models.TextChoices):
+        PROBLEM = "problem", "Something isn't working"
+        PRICE = "price", "A gas price looks wrong"
+        CAR = "car", "A car is missing or wrong"
+        IDEA = "idea", "I have an idea"
+        OTHER = "other", "Something else"
+
+    name = models.CharField(max_length=80)
+    email = models.EmailField()
+    topic = models.CharField(max_length=10, choices=Topic.choices)
+    message = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.get_topic_display()} ({self.name})"

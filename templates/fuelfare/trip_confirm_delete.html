@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Delete trip — FuelFare{% endblock %}
 {% block content %}
-<h2>Delete trip?</h2>
-<p>Are you sure you want to delete “{{ trip }}”? Any saved gas stops for this trip will also be deleted.</p>
-<form method="post">
-  {% csrf_token %}
-  <button type="submit">Yes, delete</button>
-  <a href="{% url 'trip-detail' trip.pk %}">Cancel</a>
-</form>
+<section class="card raised dialog-card">
+  <div>
+    <h1 id="popup-title">Delete trip?</h1>
+    <p class="grey">Are you sure you want to delete “{{ trip }}”? Any saved gas stops for this trip will also be deleted.</p>
+  </div>
+  <form class="buttons" method="post">
+    {% csrf_token %}
+    <button class="button" type="submit">Yes, Delete</button>
+    <a class="button plain" href="{% url 'trip-detail' trip.pk %}" data-cancel>Cancel</a>
+  </form>
+</section>
 {% endblock %}

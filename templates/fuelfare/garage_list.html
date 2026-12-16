@@ -1,42 +1,38 @@
 {% extends "base.html" %}
-{% block title %}My garage — FuelFare{% endblock %}
+{% load static %}
+{% block title %}My Garage — FuelFare{% endblock %}
 {% block content %}
-<h2>My garage</h2>
-<p><a href="{% url 'vehicle-search' %}">Add a vehicle</a></p>
-
-<table>
-  <thead>
-    <tr>
-      <th>Nickname</th>
-      <th>Vehicle</th>
-      <th>Fuel</th>
-      <th>Tank</th>
-      <th>Trips</th>
-      <th>Litres used</th>
-      <th>Total spent</th>
-      <th></th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for car in garage %}
-      <tr>
-        <td>{{ car.nickname|default:"—" }}</td>
-        <td>{{ car.vehicle }}, {{ car.vehicle.transmission_name }}</td>
-        <td>{{ car.vehicle.fuel_type }}</td>
-        <td>{% if car.tank_size %}{{ car.tank_size }} L{% else %}<a href="{% url 'garage-update' car.pk %}">Add tank size</a>{% endif %}</td>
-        <td>{{ car.trip_count }}</td>
-        <td>{{ car.total_litres|default:0 }} L</td>
-        <td>${{ car.total_spent|default:"0.00" }}</td>
-        <td>
-          <a href="{% url 'garage-update' car.pk %}">Edit</a>
-          <a href="{% url 'garage-delete' car.pk %}">Remove</a>
-        </td>
-      </tr>
-    {% empty %}
-      <tr><td colspan="8">Your garage is empty.</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
-
-<p>All trips: {{ totals.trip_count }}, total spent ${{ totals.total_spent|default:"0.00" }}</p>
+<div class="title">
+  <div>
+    <h1>My Garage</h1>
+    <p class="grey">Your cars, and what each one has cost you in gas.</p>
+  </div>
+  <a class="button" href="{% url 'vehicle-search' %}">Add Vehicle</a>
+</div>
+<div class="garage">
+  {% for car in garage %}
+    <article class="card">
+      <div>
+        <h2>{{ car }}</h2>
+        <p class="small grey">{{ car.vehicle }}{% if car.vehicle.transmission %} · {{ car.vehicle.transmission_name }}{% endif %}</p>
+      </div>
+      <dl class="stats" style="margin:0">
+        <div><dt>Fuel economy</dt><dd>{{ car.vehicle.combined_l_100km }} L/100 km</dd></div>
+        <div><dt>Fuel</dt><dd>{{ car.vehicle.fuel_type }}</dd></div>
+        <div><dt>Tank size</dt><dd>{% if car.tank_size %}{{ car.tank_size|floatformat }} L{% else %}<a class="danger" href="{% url 'garage-update' car.pk %}">Add tank size</a>{% endif %}</dd></div>
+        <div><dt>Trips</dt><dd>{{ car.trip_count }}</dd></div>
+        <div><dt>Fuel used</dt><dd>{{ car.total_litres|default:0 }} L</dd></div>
+        <div><dt>Total spent</dt><dd>${{ car.total_spent|default:"0.00" }}</dd></div>
+      </dl>
+      <div class="links">
+        <a href="{% url 'garage-update' car.pk %}" aria-label="Edit {{ car }}">Edit</a>
+        <a class="danger" href="{% url 'garage-delete' car.pk %}" aria-label="Remove {{ car }}" data-popup>Remove</a>
+        <a href="{% url 'trip-create' %}?vehicle={{ car.vehicle_id }}" aria-label="Plan a trip in {{ car }}">Plan a trip</a>
+      </div>
+    </article>
+  {% endfor %}
+  <a class="add-car" href="{% url 'vehicle-search' %}">Add a new vehicle</a>
+</div>
+<section class="card total-bar"><b>All trips: {{ totals.trip_count }}</b><span class="grey">Total spent: <b style="color:var(--ink)">${{ totals.total_spent|default:"0.00" }}</b></span></section>
 {% endblock %}
+{% block scripts %}<script src="{% static 'fuelfare/popups.js' %}" type="module"></script>{% endblock %}

@@ -13,6 +13,7 @@ from django.urls import reverse
 
 from .board_prices import BoardPriceError, parse_prices
 from .models import (
+    ContactMessage,
     FuelType,
     GarageVehicle,
     GasPrice,
@@ -26,6 +27,7 @@ from .services import (
     GarageError,
     TripSaveError,
     add_to_garage,
+    find_spot,
     find_zone,
     plan_fuel,
     save_trip_with_stops,
@@ -615,3 +617,213 @@ class VehicleCatalogueTests(TestCase):
         fake = Vehicle.objects.filter(year=2018, model="Golf GTI", fuel_type__name="Premium")
         self.assertFalse(fake.exists())
         self.assertTrue(Vehicle.objects.filter(model="Civic", transmission="A5", year=2015).exists())
+
+
+class ResultsPageTests(FuelFareTestCase):
+    """Seeing a trip's results before saving it, and comparing cars."""
+
+    def setUp(self):
+        add_to_garage(self.driver, self.civic, nickname="Daily")
+        add_to_garage(self.driver, self.corolla, nickname="Other")
+        self.client.login(username="driver", password="test-pass-123")
+
+    def results(self, **changes):
+        return self.client.get(reverse("trip-results"), self.trip_form(**changes))
+
+    def test_results_do_not_save_the_trip(self):
+        response = self.results()
+        self.assertContains(response, "$65.29")
+        self.assertContains(response, "Save Trip")
+        self.assertFalse(Trip.objects.exists())
+
+    def test_save_button_saves_what_was_shown(self):
+        response = self.results(price_cents="154.9", auto_price_cents="159.1")
+        shown = response.context["shown"]
+        self.client.post(reverse("trip-create"), response.context["fields"])
+        trip = Trip.objects.get()
+        for field in ["total_cost", "litres_used", "price_source", "is_round_trip",
+                      "starting_fuel_litres", "people_count", "trip_date", "name"]:
+            self.assertEqual(getattr(trip, field), getattr(shown, field), field)
+
+    def test_home_calculator_needs_no_date_or_people(self):
+        data = self.trip_form()
+        for name in ("trip_date", "people_count", "is_round_trip", "starting_fuel_litres"):
+            del data[name]
+        response = self.client.get(reverse("trip-results"), data)
+        # 270 km x 7.6 / 100 = 20.52 L x $1.591 = $32.65
+        self.assertEqual(response.context["shown"].total_cost, Decimal("32.65"))
+
+    def test_problems_go_back_to_the_form(self):
+        for changes, message in [
+            ({"destination": ""}, "This field is required"),
+            ({"start_location": "Nowhere"}, "have a price zone for that location"),
+            ({"starting_fuel_litres": "60"}, "50.0 L tank"),
+        ]:
+            with self.subTest(changes):
+                response = self.results(**changes)
+                self.assertTemplateUsed(response, "fuelfare/trip_form.html")
+                self.assertContains(response, message)
+
+    def test_login_is_needed_and_keeps_the_trip(self):
+        self.client.logout()
+        response = self.results()
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("distance_km%3D270", response.url)
+
+    def test_other_car_costs_match_their_own_results(self):
+        other = self.results().context["other_cars"][0]
+        # 540 km x 6.9 / 100 = 37.26 L x $1.591 = $59.28
+        self.assertEqual(other.cost, Decimal("59.28"))
+        self.assertContains(self.client.get(other.url), "$59.28")
+
+    def test_car_with_another_fuel_uses_that_fuels_price(self):
+        diesel = FuelType.objects.create(name="Diesel")
+        Vehicle.objects.filter(pk=self.corolla.pk).update(fuel_type=diesel)
+        self.assertContains(self.results(price_cents="150"), "No price")
+        GasPrice.objects.create(zone=self.zone5, fuel_type=diesel, week_start=date(2026, 11, 6),
+                                price_per_litre=Decimal("2.000"))
+        other = self.results(price_cents="150").context["other_cars"][0]
+        self.assertEqual(other.cost, Decimal("74.52"))
+        self.assertContains(self.client.get(other.url), "$74.52")
+
+    def test_looking_at_another_version_keeps_the_saved_trip(self):
+        trip = save_trip_with_stops(**self.trip_values())
+        url = reverse("trip-detail", args=[trip.pk])
+        response = self.client.get(url, {"vehicle": self.corolla.pk, "round_trip": "1"})
+        # 116 km x 6.9 / 100 = 8.00 L x $1.591 = $12.73
+        self.assertContains(response, "$12.73")
+        self.assertContains(response, "This is just a look")
+        before = trip.total_cost
+        trip.refresh_from_db()
+        self.assertEqual((trip.total_cost, trip.vehicle), (before, self.civic))
+
+    def test_odd_addresses_show_the_saved_trip(self):
+        trip = save_trip_with_stops(**self.trip_values())
+        for vehicle in ["", "abc", "999999", "-1"]:
+            with self.subTest(vehicle):
+                response = self.client.get(
+                    reverse("trip-detail", args=[trip.pk]), {"vehicle": vehicle}
+                )
+                self.assertFalse(response.context["is_other_version"])
+
+    def test_map_position(self):
+        area = ZoneArea.objects.get(community="Port Hawkesbury")
+        area.latitude, area.longitude = 45.6, -61.4
+        area.save()
+        self.assertEqual(find_spot("Port Hawkesbury, Inverness County"), (45.6, -61.4))
+        self.assertIsNone(find_spot("Nowhere"))
+
+
+class NewPageTests(FuelFareTestCase):
+    """Gas prices, a car you type in, the account page, and contact."""
+
+    def setUp(self):
+        self.client.login(username="driver", password="test-pass-123")
+
+    def own_car(self, **changes):
+        data = {"year": "1988", "make": "Ford", "model": "Ranger", "combined_l_100km": "13.2",
+                "fuel_type": FuelType.objects.get().pk, "nickname": "Old truck"}
+        return self.client.post(reverse("garage-own"), data | changes)
+
+    def test_every_page_opens_logged_in_and_out(self):
+        public = ["home", "vehicle-search", "gas-prices", "help", "contact"]
+        private = ["trip-list", "trip-create", "garage-list", "garage-own", "account"]
+        for name in public + private:
+            with self.subTest(name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+        self.client.logout()
+        for name in public:
+            with self.subTest(name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+        for name in private:
+            with self.subTest(name):
+                self.assertEqual(self.client.get(reverse(name)).status_code, 302)
+
+    def test_gas_prices_use_the_newest_week(self):
+        regular = FuelType.objects.get()
+        for week, price in [(date(2026, 11, 13), "1.612"), (date(2099, 1, 2), "9.000")]:
+            GasPrice.objects.create(zone=self.zone5, fuel_type=regular, week_start=week,
+                                    price_per_litre=Decimal(price))
+        response = self.client.get(reverse("gas-prices"), {"town": "Port Hawkesbury"})
+        self.assertContains(response, "161.2¢/L")
+        self.assertNotContains(response, "159.1¢/L")
+        self.assertNotContains(response, "900.0¢/L")
+        self.assertContains(response, "is in Zone 5")
+
+    def test_gas_prices_unknown_town(self):
+        response = self.client.get(reverse("gas-prices"), {"town": "Nowhere"})
+        self.assertContains(response, "have a price zone for that location")
+
+    def test_own_car_stays_out_of_the_shared_list(self):
+        self.assertRedirects(self.own_car(), reverse("garage-list"))
+        car = GarageVehicle.objects.get()
+        self.assertTrue(car.vehicle.is_custom)
+        self.assertEqual(str(car.vehicle), "1988 Ford Ranger")
+
+        self.client.login(username="other", password="test-pass-123")
+        response = self.client.get(reverse("vehicle-search"), {"make": "Ford"})
+        self.assertNotContains(response, "Ranger")
+        response = self.client.get(reverse("garage-add", args=[car.vehicle_id]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_own_car_works_for_a_trip(self):
+        self.own_car()
+        vehicle = GarageVehicle.objects.get().vehicle
+        self.client.post(reverse("trip-create"), self.trip_form(vehicle=vehicle.pk))
+        # 540 km x 13.2 / 100 = 71.28 L x $1.591 = $113.41
+        self.assertEqual(Trip.objects.get().total_cost, Decimal("113.41"))
+
+    def test_unlikely_own_cars_are_refused(self):
+        for changes in [{"year": "1850"}, {"year": "2999"}, {"combined_l_100km": "0"}, {"make": ""}]:
+            with self.subTest(changes):
+                self.assertTrue(self.own_car(**changes).context["form"].errors)
+        self.assertFalse(GarageVehicle.objects.exists())
+
+    def test_removing_an_own_car(self):
+        self.own_car()
+        car = GarageVehicle.objects.get()
+        trip = save_trip_with_stops(**self.trip_values(vehicle=car.vehicle))
+        self.client.post(reverse("garage-delete", args=[car.pk]))
+        self.assertTrue(Vehicle.objects.filter(is_custom=True).exists())  # the trip needs it
+
+        trip.delete()
+        Vehicle.objects.filter(is_custom=True).delete()
+        self.own_car()
+        self.client.post(reverse("garage-delete", args=[GarageVehicle.objects.get().pk]))
+        self.assertFalse(Vehicle.objects.filter(is_custom=True).exists())
+
+    def test_catalogue_car_survives_removal(self):
+        car = add_to_garage(self.driver, self.civic)
+        self.client.post(reverse("garage-delete", args=[car.pk]))
+        self.assertTrue(Vehicle.objects.filter(pk=self.civic.pk).exists())
+
+    def test_account_changes(self):
+        url = reverse("account")
+        details = {"username": "driver2", "email": "d@example.com"}
+        self.assertRedirects(self.client.post(url, details), url)
+        self.driver.refresh_from_db()
+        self.assertEqual(self.driver.username, "driver2")
+        self.assertTrue(self.driver.check_password("test-pass-123"))
+
+        # A taken username is refused
+        self.assertContains(self.client.post(url, details | {"username": "other"}), "already exists")
+
+        # A wrong current password changes nothing
+        passwords = {"new_password1": "Zebra-run-88", "new_password2": "Zebra-run-88"}
+        wrong = self.client.post(url, details | passwords | {"old_password": "nope"})
+        self.assertContains(wrong, "entered incorrectly")
+        self.driver.refresh_from_db()
+        self.assertTrue(self.driver.check_password("test-pass-123"))
+
+        # The right one does, and keeps the driver logged in
+        right = details | passwords | {"old_password": "test-pass-123"}
+        self.assertRedirects(self.client.post(url, right), url)
+        self.driver.refresh_from_db()
+        self.assertTrue(self.driver.check_password("Zebra-run-88"))
+
+    def test_contact_message_is_saved(self):
+        data = {"name": "T", "email": "t@example.com", "topic": "idea", "message": "Hi"}
+        self.assertRedirects(self.client.post(reverse("contact"), data), reverse("contact"))
+        self.assertEqual(ContactMessage.objects.get().message, "Hi")
+        response = self.client.post(reverse("contact"), data | {"email": "nope"})
+        self.assertTrue(response.context["form"].errors["email"])

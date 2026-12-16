@@ -1,33 +1,47 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}FuelFare{% endblock %}</title>
+    <link rel="icon" href="{% static 'fuelfare/logo.svg' %}" type="image/svg+xml">
+    {% block head %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'fuelfare/fuelfare.css' %}">
 </head>
 <body>
-    <header>
-        <h1><a href="{% url 'home' %}">FuelFare</a></h1>
-        <nav>
-            <a href="{% url 'home' %}">Home</a> |
-            <a href="{% url 'vehicle-search' %}">Find a vehicle</a> |
-            <a href="{% url 'garage-list' %}">My garage</a> |
-            <a href="{% url 'trip-list' %}">My trips</a> |
-            <a href="{% url 'trip-create' %}">Plan a trip</a>
-            {% if user.is_authenticated %}
-                | Signed in as <strong>{{ user.username }}</strong>
-                <form method="post" action="{% url 'logout' %}" style="display:inline">
-                    {% csrf_token %}
-                    <button type="submit">Log out</button>
-                </form>
-            {% else %}
-                | <a href="{% url 'login' %}">Log in</a>
-            {% endif %}
-        </nav>
-        <hr>
+    <header class="top">
+        <div class="wrap">
+            <a class="logo" href="{% url 'home' %}"><img src="{% static 'fuelfare/logo.svg' %}" alt="" width="36" height="36">FuelFare</a>
+            <nav class="nav" aria-label="Main">
+                <a href="{% url 'home' %}">Home</a>
+                <a href="{% url 'trip-create' %}">Calculate Trip</a>
+                <a href="{% url 'garage-list' %}">My Garage</a>
+                <a href="{% url 'trip-list' %}">Saved Trips</a>
+                {% if user.is_authenticated %}
+                    <a class="account" href="{% url 'account' %}">Account</a>
+                {% else %}
+                    <a class="account" href="{% url 'login' %}">Log In</a>
+                {% endif %}
+            </nav>
+        </div>
     </header>
-    <main>
+    <main class="wrap {% block main_class %}{% endblock %}">
+        {% for message in messages %}
+            <p class="notice {{ message.tags }}" role="status">{{ message }}</p>
+        {% endfor %}
         {% block content %}{% endblock %}
     </main>
+    <footer class="foot">
+        <div class="wrap">
+            <span>FuelFare · Clear prices. Confident decisions.</span>
+            <nav aria-label="Footer">
+                <a href="{% url 'gas-prices' %}">Gas Prices</a>
+                <a href="{% url 'help' %}">Help</a>
+                <a href="{% url 'contact' %}">Contact</a>
+            </nav>
+        </div>
+    </footer>
+    {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load static fuelfare_extras %}
+{% block title %}Gas Prices — FuelFare{% endblock %}
+{% block content %}
+<div class="title"><div>
+  <h1>Gas Prices</h1>
+  <p class="grey">The most a station can charge in each Nova Scotia zone this week.</p>
+</div></div>
+<div class="columns">
+  <section class="card" style="gap:6px">
+    {% if rows %}
+    <table class="price-table">
+      <thead><tr><th scope="col">Zone</th>{% for fuel in fuels %}<th scope="col">{{ fuel }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for zone, prices in rows %}
+          <tr{% if zone == your_zone %} class="yours"{% endif %}>
+            <th scope="row">{{ zone|short_zone }}{% if zone == your_zone %}{% if town_zone %}<small>Your town</small>{% elif user.is_authenticated %}<small>Your zone</small>{% endif %}{% endif %}</th>
+            {% for price in prices %}<td>{% if price %}{{ price.price_per_litre|cents }}¢/L{% else %}—{% endif %}</td>{% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <hr>
+    <p class="tiny grey" style="padding-top:8px">Prices come from the Nova Scotia Energy Board and normally change every Friday. Updated {{ updated|days_ago }}.</p>
+    {% else %}
+    <p class="grey">No gas prices have been loaded yet.</p>
+    {% endif %}
+  </section>
+  <section class="card" style="gap:16px">
+    <h3>Find your zone</h3>
+    <form class="stack" style="gap:16px" method="get">
+      <div class="field">
+        <label for="id_town">Town</label>
+        <div class="box"><input type="text" name="town" id="id_town" list="places" autocomplete="off" placeholder="Start typing a town" value="{{ town }}" required></div>
+        {% if town_error %}<p class="errorlist" role="alert">{{ town_error }}</p>{% endif %}
+      </div>
+      <button class="button plain" type="submit">Find Zone</button>
+    </form>
+    {% if town_zone %}
+    <div class="zone-result" role="status">
+      <b>{{ town }} is in {{ town_zone|short_zone }}</b>
+      {% if town_price %}<span class="small grey">Regular: {% if town_price.min_price_per_litre %}{{ town_price.min_price_per_litre|cents }}¢ to {% else %}up to {% endif %}{{ town_price.price_per_litre|cents }}¢/L</span>{% endif %}
+    </div>
+    <a class="button" href="{% url 'trip-create' %}?start_location={{ town|urlencode }}">Calculate Trip</a>
+    {% endif %}
+  </section>
+</div>
+{% include "fuelfare/places.html" %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'fuelfare/places.js' %}" type="module"></script>{% endblock %}

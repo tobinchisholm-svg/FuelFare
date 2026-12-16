@@ -1,18 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Log in — FuelFare{% endblock %}
+{% block title %}Log In — FuelFare{% endblock %}
 {% block content %}
-<h2>Log in</h2>
-<form method="post">
+<form class="card form-card red-edge login" method="post">
   {% csrf_token %}
+  <div><h1>Log In</h1><p class="grey">See your garage and saved trips.</p></div>
   {{ form.non_field_errors }}
-  {% for field in form %}
-    <div>
-      {{ field.label_tag }}
-      {{ field }}
-      {{ field.errors }}
-    </div>
-  {% endfor %}
+  {% include "fuelfare/field.html" with field=form.username %}
+  {% include "fuelfare/field.html" with field=form.password %}
   <input type="hidden" name="next" value="{{ next }}">
-  <button type="submit">Log in</button>
+  <button class="button full" type="submit">Log In</button>
 </form>
 {% endblock %}

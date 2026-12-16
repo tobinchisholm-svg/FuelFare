@@ -1,33 +1,81 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Plan a trip — FuelFare{% endblock %}
+{% block title %}{% if object %}Edit Trip{% else %}Calculate Trip{% endif %} — FuelFare{% endblock %}
 {% block content %}
-<h2>{% if object %}Edit trip{% else %}Plan a trip{% endif %}</h2>
-{% if not form.garage and not object %}
-<p>Your garage is empty. <a href="{% url 'vehicle-search' %}">Find your vehicle</a> and add it first.</p>
-{% endif %}
-<form method="post" id="trip-form" data-price-url="{% url 'trip-price' %}">
-  {% csrf_token %}
-  {{ form.non_field_errors }}
-  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
-  {% for field in form.visible_fields %}
-    <div>
-      {{ field.label_tag }}
-      {{ field }}
-      {% if field.name == "vehicle" %}<a href="{% url 'vehicle-search' %}">Add another vehicle</a>{% endif %}
-      {% if field.name == "price_cents" %}
-        <button type="button" id="use-zone-price" hidden>Use zone price</button>
-        <p id="price-info" role="status">Leave blank to use the zone price.</p>
-        <p id="price-warning" role="alert"></p>
-      {% endif %}
-      {{ field.errors }}
+<div class="title">
+  <div>
+    {% if object %}<p class="crumb"><a href="{% url 'trip-list' %}">Saved Trips</a> › <a href="{% url 'trip-detail' object.pk %}">{{ object }}</a></p>{% endif %}
+    <h1>{% if object %}Edit Trip{% else %}Calculate Trip{% endif %}</h1>
+    <p class="grey">{% if object %}Change your trip and the cost updates.{% else %}Fill in your trip and see what the gas will cost.{% endif %}</p>
+  </div>
+</div>
+{# A new trip shows its results first. An edited trip saves right away. #}
+<form class="columns" id="trip-form" data-price-url="{% url 'trip-price' %}" {% if object %}method="post"{% else %}method="get" action="{% url 'trip-results' %}"{% endif %}>
+  <div class="stack">
+    {% if object %}{% csrf_token %}{% endif %}
+    {{ form.non_field_errors }}
+    {{ form.auto_price_cents }}
+    <div class="card form-card">
+      <div class="pair">
+        {% include "fuelfare/field.html" with field=form.start_location %}
+        {% include "fuelfare/field.html" with field=form.destination %}
+      </div>
+      <div class="pair">
+        {% include "fuelfare/vehicle_field.html" %}
+        {% include "fuelfare/field.html" with field=form.distance_km unit="km" help="" %}
+      </div>
+      <label class="check">{{ form.is_round_trip }} Round trip</label>
+      <div class="pair">
+        {% include "fuelfare/field.html" with field=form.trip_date %}
+        <div>
+          {% include "fuelfare/field.html" with field=form.price_cents unit="¢/L" %}
+          <p class="tiny grey" style="margin-top:4px" id="price-info" role="status">Leave blank to use the zone price.</p>
+          <p class="tiny danger bold" id="price-warning" role="alert"></p>
+        </div>
+      </div>
+      <div class="pair">
+        {% include "fuelfare/field.html" with field=form.starting_fuel_litres unit="L" help="Leave it blank if your tank is full." %}
+        {% include "fuelfare/field.html" with field=form.people_count %}
+      </div>
+      {% include "fuelfare/field.html" with field=form.name %}
+      {% include "fuelfare/field.html" with field=form.description %}
     </div>
-  {% endfor %}
-  <button type="submit">Save trip</button>
-  <a href="{% url 'trip-list' %}">Cancel</a>
+    <div class="buttons">
+      <button class="button wide" type="submit">{% if object %}Save Changes{% else %}Calculate Trip{% endif %}</button>
+      <a class="button plain mid" href="{% if object %}{% url 'trip-detail' object.pk %}{% else %}{% url 'home' %}{% endif %}">Cancel</a>
+    </div>
+  </div>
+
+  <div class="stack">
+    <section class="card" id="price-card">
+      <h3>Local gas price</h3>
+      <p class="big-price">—</p>
+      <p class="small grey" id="zone-name">Pick a car and a start town.</p>
+      <p class="small grey" id="price-week"></p>
+      <div class="links">
+        <button class="link-button bold" type="button" id="use-zone-price" hidden>Use zone price</button>
+        <a href="{% url 'gas-prices' %}">View Prices</a>
+      </div>
+    </section>
+    <section class="card">
+      <h3>Your vehicle</h3>
+      {% for car in form.garage.values %}
+        <div class="stack" style="gap:12px" data-car="{{ car.vehicle_id }}" hidden>
+          <p class="bold">{{ car }}</p>
+          <dl class="stats two">
+            <div><dt>Combined</dt><dd>{{ car.vehicle.combined_l_100km }} L/100 km</dd></div>
+            <div><dt>Tank size</dt><dd>{% if car.tank_size %}{{ car.tank_size|floatformat }} L{% else %}<a class="danger" href="{% url 'garage-update' car.pk %}">Add tank size</a>{% endif %}</dd></div>
+          </dl>
+        </div>
+      {% endfor %}
+      <p class="links"><a href="{% url 'vehicle-search' %}">Add another vehicle</a></p>
+    </section>
+  </div>
 </form>
-<datalist id="places">
-  {% for community, county in form.places %}<option value="{{ community }}, {{ county }} County">{% endfor %}
-</datalist>
-<script src="{% static 'fuelfare/trip_price.js' %}" defer></script>
+{% include "fuelfare/places.html" with places=form.places %}
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'fuelfare/dropdowns.js' %}" type="module"></script>
+<script src="{% static 'fuelfare/places.js' %}" type="module"></script>
+<script src="{% static 'fuelfare/trip_price.js' %}" type="module"></script>
 {% endblock %}

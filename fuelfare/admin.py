@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    ContactMessage,
     FuelType,
     GarageVehicle,
     GasPrice,
@@ -23,8 +24,8 @@ class GasPriceAdmin(admin.ModelAdmin):
 @admin.register(Vehicle)
 class VehicleAdmin(admin.ModelAdmin):
     list_display = ["year", "make", "model", "engine_litres", "fuel_type",
-                    "combined_l_100km", "tank_litres"]
-    list_filter = ["make", "year", "fuel_type"]
+                    "combined_l_100km", "tank_litres", "is_custom"]
+    list_filter = ["is_custom", "make", "year", "fuel_type"]
     search_fields = ["year", "make", "model"]
 
 
@@ -52,6 +53,13 @@ class TripAdmin(admin.ModelAdmin):
 class GarageVehicleAdmin(admin.ModelAdmin):
     list_display = ["__str__", "user", "vehicle", "tank_litres"]
     autocomplete_fields = ["vehicle"]
+
+
+@admin.register(ContactMessage)
+class ContactMessageAdmin(admin.ModelAdmin):
+    list_display = ["created_at", "topic", "name", "email"]
+    list_filter = ["topic"]
+    readonly_fields = ["created_at"]
 
 
 admin.site.register(FuelType)
