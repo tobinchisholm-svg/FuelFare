@@ -2,9 +2,39 @@
 
 FuelFare is a web app that works out what a car trip in Nova Scotia will cost in gas. A driver picks a vehicle from a catalogue, saves it to their garage, and plans trips. FuelFare finds the price zone the trip starts in, looks up the regulated gas price for that zone and fuel type, and calculates the litres used and the total cost. Each saved trip keeps the price from the day it was planned, so a driver's history doesn't change when prices change.
 
-FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Compose services (the app, the database and a gas price checker) and is delivered as a prebuilt image archive.
+FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Compose services: the app, the database and a gas price checker.
 
 > Final Project for DBAS 3200 (Data-Driven Application Development), NSCC, Fall 2026, by Tobin Chisholm.
+
+## Start here
+
+> **This repo has the newest version of FuelFare. Build it from the code to see it.** The older prebuilt image, `fuelfare:1.0` from December 14, 2026, doesn't have the new design or anything else listed in [changes since v1.0](docs/changes-since-v1.0.md).
+
+Docker Desktop must be running, and port 8000 must be free. From the repository root:
+
+```powershell
+# 1. Settings. Replace the placeholder values in .env before going on.
+Copy-Item .env.example .env
+
+# 2. Build and start
+docker compose up -d --build
+
+# 3. Set up the database, the sample drivers, and the official data
+docker compose exec web python manage.py migrate
+docker compose exec web python manage.py seed_fuelfare
+docker compose exec web python manage.py load_places
+docker compose exec web python manage.py load_vehicles
+docker compose exec web python manage.py update_prices
+
+# 4. Check it. Expect 93 tests, OK.
+docker compose exec web python manage.py test
+```
+
+Open **http://127.0.0.1:8000**. Click **Log In**, then **Create an account**, or log in as `sample_driver` with the `FUELFARE_DEMO_PASSWORD` from your `.env`.
+
+If `update_prices` can't reach the Energy Board's site, run `load_board_prices` in its place. It loads saved prices.
+
+To stop it, run `docker compose stop`. The data is kept.
 
 ---
 
@@ -13,7 +43,7 @@ FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Com
 1. [Features](#features)
 2. [Prerequisites](#prerequisites)
 3. [Safe configuration](#safe-configuration)
-4. [Setup and startup (release image)](#setup-and-startup-release-image)
+4. [Setup and startup (older v1.0 image)](#setup-and-startup-older-v10-image)
 5. [Seed data](#seed-data)
 6. [Usage](#usage)
 7. [Tests](#tests)
@@ -50,11 +80,11 @@ FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Com
 | Requirement | Version / notes |
 |---|---|
 | Docker Desktop | With Docker Compose v2. On Windows, use the WSL 2 backend. Must be running before you start. |
-| Image archive | `fuelfare-image.tar` (supplied separately; it isn't committed to Git) |
+| Image archive | Only for v1.0: `fuelfare-image.tar` (supplied separately; it isn't committed to Git) |
 | Free port | `127.0.0.1:8000` |
 | Shell | PowerShell examples are shown below. Bash works too. |
 
-The release stack doesn't need Python, Django, or a copy of the source on the host.
+The v1.0 release stack doesn't need Python, Django, or a copy of the source on the host.
 
 Built and tested on Windows 11 with Docker Desktop (WSL 2), `linux/amd64`.
 
@@ -70,7 +100,7 @@ Copy-Item .env.example .env
 |---|---|---|
 | `DJANGO_DEBUG` | `1` turns on debug pages | `1` for local assessment only |
 | `DJANGO_ALLOWED_HOSTS` | Hosts Django will answer | `localhost,127.0.0.1` |
-| `DJANGO_SECRET_KEY` | Django secret (see Limitations) | A long random string |
+| `DJANGO_SECRET_KEY` | Django secret. FuelFare won't start without it | A long random string |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | Database name and login | `fuelfare_db` / `fuelfare_user` / your own password |
 | `POSTGRES_HOST` / `POSTGRES_PORT` | Where Django finds PostgreSQL | `db` / `5432` (the Compose service, not `localhost`) |
 | `FUELFARE_DEMO_PASSWORD` | Password given to the seeded demo drivers | Choose your own value |
@@ -79,7 +109,9 @@ Rules:
 - Never commit `.env`, real passwords or real personal data.
 - PostgreSQL reads `POSTGRES_USER` and `POSTGRES_PASSWORD` only when it **first creates** an empty volume. Changing them later doesn't change the existing database login. See the [operations guide](docs/operations-guide.md#4-recovery).
 
-## Setup and startup (release image)
+## Setup and startup (older v1.0 image)
+
+This runs FuelFare as it was on December 14, 2026. For the newest version, see [Start here](#start-here).
 
 Run every command from the repository root (the folder with `compose.assessment.yaml`).
 
@@ -110,7 +142,7 @@ Then open **http://127.0.0.1:8000**.
 ## Seed data
 
 ```powershell
-docker compose -f compose.assessment.yaml exec web python manage.py seed_fuelfare
+docker compose exec web python manage.py seed_fuelfare
 ```
 
 `seed_fuelfare` loads **synthetic** sample data. It's safe to run more than once because it uses `get_or_create` / `update_or_create`.
@@ -141,10 +173,10 @@ The [user guide](docs/user-guide.md) covers every workflow and validation messag
 ## Tests
 
 ```powershell
-docker compose -f compose.assessment.yaml exec web python manage.py test
+docker compose exec web python manage.py test
 ```
 
-The suite has 93 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
+The suite has 93 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The v1.0 matrix, and how it relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests). The rest cover what was [added after v1.0](docs/changes-since-v1.0.md).
 
 Django creates a separate `test_<POSTGRES_DB>` database for each run and destroys it afterwards. Your data isn't touched.
 
@@ -178,11 +210,11 @@ docker compose -f compose.assessment.yaml down    # remove containers; data volu
 ## Limitations
 
 - **Development server.** The release runs Django `runserver`. Public production would need gunicorn, `DEBUG=0`, HTTPS and a real secret.
-- **Secret key.** `config/settings.py` uses a hard-coded development `SECRET_KEY`. `DJANGO_SECRET_KEY` in `.env` isn't read yet.
 - **Some zones are estimates.** `python manage.py load_places` loads 2,848 communities. The 42 with a note in the `check` column of `fuelfare/data/ns_places.csv` are near a zone boundary. Place names contain information licensed under the Open Government Licence – Canada.
 - **Prices only update while FuelFare is running.** The `prices` container runs `python manage.py update_prices` at startup and every 3 hours, which reads regular, premium and diesel for all six zones from the Energy Board's PDF. Check it with `docker compose logs prices`. The assessment deployment (`compose.assessment.yaml`) doesn't include it.
 - **Gas stops.** Trips can store gas stops (the service and seed support them), but there isn't a page for adding them yet. Changing a trip's route deletes its stops.
-- **No admin pages for FuelFare data.** The vehicle catalogue, zones and prices are maintained through the seed command or the Django shell.
+- **No password reset by email.** FuelFare can't send email. An admin can set a new password in the admin site.
+- **Phone and tablet layouts** are basic. The design is finished for desktop.
 - **Database outages** show a raw 500 page, with no friendly message, retry or alert.
 - **No automated backups.** There's no scheduled `pg_dump` or tested restore.
 - **The route map needs internet** for its pictures, which come from OpenStreetMap. The roads come from the FOSSGIS routing server, which is for light, non-commercial use and has no uptime guarantee.
@@ -190,15 +222,7 @@ docker compose -f compose.assessment.yaml down    # remove containers; data volu
 
 ## Development stack (build from source)
 
-For code changes only. This stack builds the image locally and bind-mounts the source.
-
-```powershell
-docker compose up -d --build
-docker compose exec web python manage.py migrate
-docker compose exec web python manage.py seed_fuelfare
-docker compose exec web python manage.py test
-docker compose stop
-```
+Setup is in [Start here](#start-here). This stack builds the image locally and bind-mounts the source.
 
 The dev and release stacks both use port 8000, so stop one before starting the other. On machines with GNU Make, the `Makefile` provides shortcuts (`make up`, `make migrate`, `make logs`, ...) for the dev stack.
 

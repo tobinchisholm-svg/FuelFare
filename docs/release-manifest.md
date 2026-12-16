@@ -1,5 +1,7 @@
 # FuelFare Release Manifest — Final Release
 
+> **This page describes v1.0 only.** The repo has had a lot added since. See [changes since v1.0](changes-since-v1.0.md).
+
 > Results come from the final build and verification run on 2026-12-14 ([evidence/final/](evidence/final/README.md)). The release commit below is the application code commit; the evidence and this manifest were committed right after it.
 
 ## Release
