@@ -41,6 +41,7 @@ There are 28,044 gas and diesel vehicles from 1995 to 2026. Electric, plug-in, e
 ## 3. Your garage
 
 - **My Garage** shows each car's tank size, number of trips, litres used and total spent, plus totals for all your trips.
+- Click a car to see its full details, how far a full tank goes, and every trip you took in it.
 - **Edit** changes the nickname or tank size. **Remove** (then confirm) takes a car out of your garage. It doesn't delete any trips.
 
 ## 4. Calculate a trip
@@ -70,7 +71,7 @@ There are 28,044 gas and diesel vehicles from 1995 to 2026. Electric, plug-in, e
 
 ## 5. View, edit and delete trips
 
-- **Saved Trips** lists your trips, newest first. Click **View** to open one.
+- **Saved Trips** lists your trips, newest first. Click one to open it.
 - **Edit** changes any field.
   - Changing only the name, description, people or starting fuel keeps the original price and cost.
   - Changing the gas price recalculates the cost for that trip only. Saved gas stops are kept.

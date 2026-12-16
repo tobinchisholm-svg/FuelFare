@@ -33,6 +33,7 @@ from .services import (
     find_gas_price,
     find_spot,
     find_zone,
+    full_tank_range,
     get_settings,
     home_zone,
     newest_prices,
@@ -59,8 +60,8 @@ def local_gas_price(user):
     return newest_prices(home_zone(user)).filter(fuel_type__name="Regular").first()
 
 
-def trip_totals(user):
-    return Trip.objects.filter(user=user).aggregate(
+def trip_totals(user, **only):
+    return Trip.objects.filter(user=user, **only).aggregate(
         trip_count=Count("id"),
         total_litres=Sum("litres_used"),
         total_spent=Sum("total_cost"),
@@ -432,6 +433,25 @@ class DriverGarageMixin(LoginRequiredMixin):
         return GarageVehicle.objects.filter(user=self.request.user).select_related(
             "vehicle__fuel_type"
         )
+
+
+class GarageDetailView(DriverGarageMixin, DetailView):
+    """One car: its details, what it's cost, and every trip in it."""
+
+    template_name = "fuelfare/garage_detail.html"
+    context_object_name = "car"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user, vehicle = self.request.user, self.object.vehicle
+        trips = Trip.objects.filter(user=user, vehicle=vehicle).select_related("vehicle")
+        context["trips"] = trips
+        context["totals"] = trip_totals(user, vehicle=vehicle)
+        context["total_km"] = sum(
+            trip.distance_km * (2 if trip.is_round_trip else 1) for trip in trips
+        )
+        context["range_km"] = full_tank_range(self.object)
+        return context
 
 
 class GarageUpdateView(DriverGarageMixin, UpdateView):

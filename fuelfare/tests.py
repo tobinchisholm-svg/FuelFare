@@ -889,3 +889,34 @@ class NewPageTests(FuelFareTestCase):
         self.assertEqual(ContactMessage.objects.get().message, "Hi")
         response = self.client.post(reverse("contact"), data | {"email": "nope"})
         self.assertTrue(response.context["form"].errors["email"])
+
+
+class CarPageTests(FuelFareTestCase):
+    """Clicking a car in My Garage."""
+
+    def setUp(self):
+        self.client.login(username="driver", password="test-pass-123")
+        self.car = add_to_garage(self.driver, self.civic, nickname="Daily", tank_litres=Decimal("50"))
+        self.url = reverse("garage-detail", args=[self.car.pk])
+
+    def test_shows_details_and_only_this_cars_trips(self):
+        save_trip_with_stops(**self.trip_values(name="Round", is_round_trip=True))
+        save_trip_with_stops(**self.trip_values(name="One way"))
+        save_trip_with_stops(**self.trip_values(name="Other car", vehicle=self.corolla))
+        save_trip_with_stops(**self.trip_values(name="Not mine", user=self.other))
+        response = self.client.get(self.url)
+        self.assertEqual({trip.name for trip in response.context["trips"]}, {"Round", "One way"})
+        # 50 L less 10% is 45 L: 592 km at 7.6 L/100 km. The trips are 116 km and 58 km.
+        self.assertContains(response, "About 592 km")
+        self.assertContains(response, "174 km")
+        self.assertEqual(response.context["totals"]["trip_count"], 2)
+
+    def test_other_drivers_cannot_open_it(self):
+        self.client.login(username="other", password="test-pass-123")
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_cards_link_to_their_pages(self):
+        trip = save_trip_with_stops(**self.trip_values())
+        self.assertContains(self.client.get(reverse("garage-list")), f'href="{self.url}"')
+        page = self.client.get(reverse("trip-list"))
+        self.assertContains(page, f'href="{reverse("trip-detail", args=[trip.pk])}"')

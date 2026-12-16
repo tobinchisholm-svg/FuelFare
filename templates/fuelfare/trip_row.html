@@ -1,0 +1,14 @@
+{# One saved trip. The whole card opens it. Needs trip, and popups.js on the page. #}
+<article class="card trip-row clickable">
+  <div>
+    <h2><a class="whole-card" href="{% url 'trip-detail' trip.pk %}">{{ trip }}</a></h2>
+    <p class="grey">{{ trip.start_location }} → {{ trip.destination }}{% if trip.is_round_trip %} and back{% endif %}</p>
+  </div>
+  <div><p>{{ trip.trip_date|date:"M j, Y" }}</p><p class="grey">{{ trip.vehicle }}</p></div>
+  <div><p>{{ trip.distance_km|floatformat }} km{% if trip.is_round_trip %} each way{% endif %}</p><p class="grey">{{ trip.litres_used }} L</p></div>
+  <p class="price">${{ trip.total_cost }}</p>
+  <div class="links">
+    <a href="{% url 'trip-update' trip.pk %}" aria-label="Edit {{ trip }}">Edit</a>
+    <a class="danger" href="{% url 'trip-delete' trip.pk %}" aria-label="Delete {{ trip }}" data-popup>Delete</a>
+  </div>
+</article>

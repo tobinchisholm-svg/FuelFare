@@ -32,6 +32,12 @@ def check_starting_fuel(user, vehicle, starting_fuel_litres):
             f"Starting fuel can't be more than the {vehicle}'s {tank} L tank."
         )
 
+def full_tank_range(car):
+    """How many km a garage car goes on a full tank, or None if the tank size isn't known."""
+    if not car.tank_size:
+        return None
+    return int(car.tank_size * (1 - FUEL_RESERVE) * 100 / car.vehicle.combined_l_100km)
+
 def plan_fuel(trip):
     """Work out whether a trip needs gas stops. Returns None if the tank size isn't known.
 

@@ -142,7 +142,7 @@ The [user guide](docs/user-guide.md) covers every workflow and validation messag
 docker compose -f compose.assessment.yaml exec web python manage.py test
 ```
 
-The suite has 78 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
+The suite has 81 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
 
 Django creates a separate `test_<POSTGRES_DB>` database for each run and destroys it afterwards. Your data isn't touched.
 

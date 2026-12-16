@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ car }} — FuelFare{% endblock %}
+{% block content %}
+<div class="title">
+  <div>
+    <p class="crumb"><a href="{% url 'garage-list' %}">My Garage</a> › {{ car }}</p>
+    <h1>{{ car }}</h1>
+    <p class="grey">{{ car.vehicle }}</p>
+  </div>
+  <a class="button" href="{% url 'trip-create' %}?vehicle={{ car.vehicle_id }}">Plan a Trip</a>
+</div>
+<div class="columns">
+  <section class="card form-card">
+    <h2>Details</h2>
+    <dl class="stats" style="margin:0">
+      <div><dt>Combined</dt><dd>{{ car.vehicle.combined_l_100km }} L/100 km</dd></div>
+      <div><dt>City</dt><dd>{% if car.vehicle.city_l_100km %}{{ car.vehicle.city_l_100km }} L/100 km{% else %}Not entered{% endif %}</dd></div>
+      <div><dt>Highway</dt><dd>{% if car.vehicle.highway_l_100km %}{{ car.vehicle.highway_l_100km }} L/100 km{% else %}Not entered{% endif %}</dd></div>
+      <div><dt>Fuel</dt><dd>{{ car.vehicle.fuel_type }}</dd></div>
+      {% if car.vehicle.engine_litres %}<div><dt>Engine</dt><dd>{{ car.vehicle.engine_litres }} L, {{ car.vehicle.cylinders }} cylinder</dd></div>{% endif %}
+      {% if car.vehicle.transmission %}<div><dt>Transmission</dt><dd>{{ car.vehicle.transmission_name }}</dd></div>{% endif %}
+      <div><dt>Tank size</dt><dd>{% if car.tank_size %}{{ car.tank_size|floatformat }} L{% else %}<a class="danger" href="{% url 'garage-update' car.pk %}">Add tank size</a>{% endif %}</dd></div>
+      {% if range_km %}<div><dt>Full tank goes</dt><dd>About {{ range_km }} km</dd></div>{% endif %}
+    </dl>
+    {% if range_km %}<p class="tiny grey">The full tank distance uses the combined rating and keeps 10% of the tank in reserve.</p>{% endif %}
+  </section>
+  <div class="stack">
+    <section class="card">
+      <h3>What it's cost you</h3>
+      <dl class="stats two" style="margin:0">
+        <div><dt>Trips</dt><dd>{{ totals.trip_count }}</dd></div>
+        <div><dt>Distance</dt><dd>{{ total_km|floatformat }} km</dd></div>
+        <div><dt>Fuel used</dt><dd>{{ totals.total_litres|default:0 }} L</dd></div>
+        <div><dt>Total spent</dt><dd>${{ totals.total_spent|default:"0.00" }}</dd></div>
+      </dl>
+    </section>
+    <div class="pair">
+      <a class="button plain" href="{% url 'garage-update' car.pk %}">Edit</a>
+      <a class="button plain" href="{% url 'garage-delete' car.pk %}" data-popup>Remove</a>
+    </div>
+  </div>
+</div>
+<div class="section-head"><h2>Trips in this car</h2></div>
+<div class="trip-list">
+  {% for trip in trips %}
+    {% include "fuelfare/trip_row.html" %}
+  {% empty %}
+    <p class="grey">No saved trips in this car yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'fuelfare/popups.js' %}" type="module"></script>{% endblock %}

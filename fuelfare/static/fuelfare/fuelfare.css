@@ -63,7 +63,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .logo { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; text-decoration: none; }
 .nav { display: flex; align-items: center; gap: 31px; font-weight: 700; }
 .nav a { text-decoration: none; }
-.nav a:hover, .logo:hover { text-decoration: underline; }
+.nav a:hover { text-decoration: underline; }
 .nav .account { height: 44px; padding: 0 20px; border: 1.5px solid var(--ink); border-radius: 8px; display: flex; align-items: center; }
 main { flex: 1 0 auto; padding-top: 40px !important; padding-bottom: 48px !important; display: flex; flex-direction: column; gap: 24px; }
 main.results-page { padding-top: 20px !important; padding-bottom: 40px !important; }
@@ -90,7 +90,7 @@ main.results-page { padding-top: 20px !important; padding-bottom: 40px !importan
 }
 .button:hover { background: var(--red-hover); border-color: var(--red-hover); }
 .button.plain { background: var(--card); border-color: var(--ink); color: var(--ink); }
-.button.plain:hover { background: var(--soft); }
+.button.plain:hover { background: var(--card); }
 .button.wide { width: 220px; }
 .button.mid { width: 140px; }
 .button.full { width: 100%; height: 52px; }
@@ -118,7 +118,7 @@ summary::-webkit-details-marker { display: none; }
 .box input, .box select, .box textarea { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--grey); border-radius: 8px; background-color: var(--card); }
 .box textarea { height: 80px; padding: 12px 14px; resize: vertical; }
 .box textarea.tall { height: 160px; }
-.box :is(input, select, textarea):focus { outline: none; border: 2px solid var(--ink); padding-left: 13px; }
+.box :is(input, select, textarea):focus { outline: none; border: 2px solid var(--red); padding-left: 13px; }
 .box ::placeholder { color: var(--grey); opacity: 1; }
 .box .unit { position: absolute; right: 14px; color: var(--grey); font-size: 14px; pointer-events: none; }
 .box:has(.unit) input { padding-right: 76px; }
@@ -136,10 +136,11 @@ summary::-webkit-details-marker { display: none; }
 .box select { appearance: none; padding-right: 40px; text-overflow: ellipsis;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='M2 5l6 6 6-6' stroke='%23141414' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 14px center; }
-.panel, ::picker(select) { border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.panel, ::picker(select) { border: 1.5px solid var(--red); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
 /* Chrome and Edge can style an open list. Other browsers show their own. */
 @supports (appearance: base-select) {
   .box select, ::picker(select) { appearance: base-select; }
+  .box select:open { border: 2px solid var(--red); padding-left: 13px; }
   .box select { align-items: center; overflow: clip; overflow-clip-margin: content-box; white-space: nowrap; }
   .box select::picker-icon { display: none; }
   ::picker(select) { margin-top: 4px; padding: 8px; max-height: 340px; width: anchor-size(width); min-width: 0; }
@@ -182,7 +183,6 @@ summary::-webkit-details-marker { display: none; }
 .section-head h2 { font-size: 28px; }
 .trip-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .trip-card { padding: 19px; gap: 7px; text-decoration: none; }
-.trip-card:hover, .saved a:hover { border-color: var(--ink); }
 .trip-card h3 { font-size: 20px; overflow-wrap: anywhere; }
 
 /* ---------- Trip Results ---------- */
@@ -210,7 +210,6 @@ summary::-webkit-details-marker { display: none; }
 .other-cars[open] summary { padding-top: 14px; font-size: 18px; font-weight: 700; }
 .other-cars ul { padding: 8px 25px 20px; display: grid; gap: 12px; }
 .other-cars li a { min-height: 51px; padding: 8px 18px; border-radius: 9px; background: var(--soft); display: grid; grid-template-columns: 1.4fr 1fr 1fr; align-items: center; gap: 12px; font-weight: 700; text-decoration: none; }
-.other-cars li a:hover { outline: 1.5px solid var(--ink); }
 .other-cars li span { font-size: 14px; font-weight: 400; color: var(--grey); }
 .other-cars li b { text-align: right; }
 .gas-stop { flex-direction: row; gap: 16px; padding: 16px 20px; border-radius: 13px; }
@@ -259,7 +258,7 @@ summary::-webkit-details-marker { display: none; }
 .trip-row h2 { font-size: 18px; margin-bottom: 4px; overflow-wrap: anywhere; }
 .trip-row p + p { margin-top: 4px; }
 .trip-row .price { font-size: 20px; font-weight: 700; }
-.trip-row .links { gap: 18px; }
+.trip-row .links { gap: 18px; justify-content: flex-end; }
 .list-totals { padding: 0 24px; display: flex; justify-content: space-between; font-size: 14px; color: var(--grey); }
 .list-totals b { color: var(--ink); }
 
@@ -281,7 +280,6 @@ summary::-webkit-details-marker { display: none; }
 .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .theme { position: relative; padding: 10px 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; display: grid; gap: 10px; text-align: center; font-size: 14px; font-weight: 700; cursor: pointer; }
 .theme input { position: absolute; opacity: 0; }
-.theme:hover { border-color: var(--ink); }
 .theme:has(:checked) { border-color: var(--red); box-shadow: 0 0 0 1.5px var(--red); }
 .theme:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 4px; }
 /* A tiny page: background, red bar, and card */
@@ -304,6 +302,24 @@ summary::-webkit-details-marker { display: none; }
 dialog { padding: 0; border: 0; border-radius: 13px; background: none; max-width: calc(100vw - 32px); }
 dialog .dialog-card { margin: 0; }
 dialog::backdrop { background: rgb(20 20 20 / 50%); }
+
+/* ---------- Red on hover ---------- */
+:is(.card, .price-bar, .toggle, .other-cars, .theme, .nav .account, .change-car summary, .button.plain):hover,
+.saved a.item:hover,
+.box :is(input, select, textarea):enabled:hover { border-color: var(--red); }
+.other-cars li a:hover, .change-car a.car:hover { outline: 1.5px solid var(--red); }
+/* Links turn red, unless they're a whole card, row or button. */
+a:not(.button, .account, .toggle, .item, .car, .trip-card, .whole-card, .other-cars a):hover,
+.link-button:hover { color: var(--red-text); }
+
+/* ---------- Cards you can click anywhere on ---------- */
+.clickable { position: relative; cursor: pointer; }
+.whole-card { text-decoration: none; }
+.whole-card::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.whole-card:focus-visible { outline: none; }
+.whole-card:focus-visible::after { outline: 3px solid var(--ink); outline-offset: 2px; }
+/* Edit, Delete and the other links sit above the card's own link. */
+.clickable .links a, .clickable dd a { position: relative; z-index: 1; }
 
 /* ---------- Dark mode pictures. Everything else comes from the colours at the top. ---------- */
 :root {

@@ -11,9 +11,9 @@
 </div>
 <div class="garage">
   {% for car in garage %}
-    <article class="card">
+    <article class="card clickable">
       <div>
-        <h2>{{ car }}</h2>
+        <h2><a class="whole-card" href="{% url 'garage-detail' car.pk %}">{{ car }}</a></h2>
         <p class="small grey">{{ car.vehicle }}{% if car.vehicle.transmission %} · {{ car.vehicle.transmission_name }}{% endif %}</p>
       </div>
       <dl class="stats" style="margin:0">
