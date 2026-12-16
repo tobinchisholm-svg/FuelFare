@@ -30,8 +30,8 @@ FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Com
 
 | Feature | Where | Notes |
 |---|---|---|
-| Vehicle search | `/vehicles/` | Filter by year, make, model and engine size. Results are sorted by gas cost per 100 km in the chosen price zone. No login needed. |
-| Garage | `/garage/` | Save catalogue vehicles under a nickname. Shows trips, litres and spending per vehicle. Adding the same vehicle twice is rejected. |
+| Vehicle search | `/vehicles/` | Pick a year, make and model from 28,044 vehicles. Results are sorted by gas cost per 100 km in the chosen price zone. No login needed. |
+| Garage | `/garage/` | Save catalogue vehicles with a nickname and tank size. Shows trips, litres and spending per vehicle. Adding the same vehicle twice is rejected. |
 | Trip planning | `/trips/new/` | Finds the price zone from the start location, prices the trip and saves it. Round trips double the distance. |
 | Trip history | `/trips/` | List, view, edit and delete your own trips. Changing the route recalculates the zone, price and cost. |
 | Ownership | All driver pages | Drivers must log in and can only see or change their own trips and garage. Anyone else's records return 404. |
@@ -117,12 +117,12 @@ docker compose -f compose.assessment.yaml exec web python manage.py seed_fuelfar
 | Drivers | `sample_driver` and `sample_commuter` (`@example.com` addresses) |
 | Garage, trips, stops | 2 garage entries, 3 trips, 1 gas stop |
 
-Vehicle ratings and gas prices look realistic but are **not** official Natural Resources Canada ratings or regulated prices. Demo drivers log in with the `FUELFARE_DEMO_PASSWORD` that was in `.env` when the seed ran.
+The seed's vehicle ratings and gas prices are samples. `python manage.py load_vehicles` adds Natural Resources Canada's official ratings (Open Government Licence – Canada), and `python manage.py update_prices` adds the regulated prices. Demo drivers log in with the `FUELFARE_DEMO_PASSWORD` that was in `.env` when the seed ran.
 
 ## Usage
 
 1. Open http://127.0.0.1:8000 and log in as `sample_driver`.
-2. **Find a vehicle** and filter by make or zone. Results are sorted by cost per 100 km.
+2. **Find a vehicle** by year, make and model. Results are sorted by cost per 100 km.
 3. **Add** a vehicle to your garage. Trying to add it again shows *"This vehicle is already in your garage."*
 4. **Plan a trip** starting from `Port Hawkesbury, NS` to `Halifax, NS`, with a trip date on or after 2026-11-06.
 5. Open the trip, then **edit** or **delete** it.

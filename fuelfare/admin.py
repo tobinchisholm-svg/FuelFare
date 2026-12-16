@@ -25,7 +25,7 @@ class VehicleAdmin(admin.ModelAdmin):
     list_display = ["year", "make", "model", "engine_litres", "fuel_type",
                     "combined_l_100km", "tank_litres"]
     list_filter = ["make", "year", "fuel_type"]
-    search_fields = ["make", "model"]
+    search_fields = ["year", "make", "model"]
 
 
 @admin.register(ZoneArea)
@@ -42,11 +42,17 @@ class TripFuelStopInline(admin.TabularInline):
 
 @admin.register(Trip)
 class TripAdmin(admin.ModelAdmin):
+    autocomplete_fields = ["vehicle"]
     list_display = ["__str__", "user", "vehicle", "trip_date", "total_cost"]
     list_filter = ["zone", "trip_date"]
     inlines = [TripFuelStopInline]
 
 
+@admin.register(GarageVehicle)
+class GarageVehicleAdmin(admin.ModelAdmin):
+    list_display = ["__str__", "user", "vehicle", "tank_litres"]
+    autocomplete_fields = ["vehicle"]
+
+
 admin.site.register(FuelType)
 admin.site.register(PriceZone)
-admin.site.register(GarageVehicle)

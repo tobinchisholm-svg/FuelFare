@@ -1,3 +1,4 @@
+import math
 import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -7,11 +8,49 @@ from .models import GarageVehicle, GasPrice, PriceZone, Trip, TripFuelStop, Zone
 
 CENT = Decimal("0.01")
 
+# Trips are planned so the tank never goes below this share of its size.
+FUEL_RESERVE = Decimal("0.10")
+
 ROUTE_FIELDS = ["vehicle", "start_location", "destination",
                 "distance_km", "is_round_trip", "trip_date"]
 
 class TripSaveError(Exception):
     """A business rule stopped the trip from being saved."""
+
+def find_tank_size(user, vehicle):
+    """Return the tank size in litres, or None if it isn't known."""
+    car = GarageVehicle.objects.filter(user=user, vehicle=vehicle).first()
+    return car.tank_size if car else vehicle.tank_litres
+
+def check_starting_fuel(user, vehicle, starting_fuel_litres):
+    """Rule 12: starting fuel can't exceed the tank size when it's known."""
+    tank = find_tank_size(user, vehicle)
+    if tank and starting_fuel_litres is not None and starting_fuel_litres > tank:
+        raise TripSaveError(
+            f"Starting fuel can't be more than the {vehicle}'s {tank} L tank."
+        )
+
+def plan_fuel(trip):
+    """Work out whether a trip needs gas stops. Returns None if the tank size isn't known.
+
+    A trip without a starting fuel amount is assumed to leave with a full tank.
+    """
+    tank = find_tank_size(trip.user, trip.vehicle)
+    if not tank:
+        return None
+    reserve = tank * FUEL_RESERVE
+    start = tank if trip.starting_fuel_litres is None else trip.starting_fuel_litres
+    usable = max(start - reserve, Decimal(0))
+    short = trip.litres_used - usable
+    return {
+        "tank": tank,
+        "start": start,
+        "full_tank": trip.starting_fuel_litres is None,
+        "stops": math.ceil(short / (tank - reserve)) if short > 0 else 0,
+        # How far the car can go before it's down to the reserve.
+        "range_km": int(usable * 100 / trip.vehicle.combined_l_100km),
+        "left": max(start - trip.litres_used, Decimal(0)).quantize(Decimal("0.1")),
+    }
 
 def find_gas_price(zone, vehicle, trip_date):
     """Return the newest GasPrice for this zone and fuel on or before the date (rule 9)."""
@@ -42,13 +81,9 @@ def save_trip_with_stops(*, user, vehicle, zone, start_location, destination,
     if people_count < 1:
         raise TripSaveError("A trip needs at least 1 person.")
 
-    # Rule 12: starting fuel can't exceed the tank size when it's known.
     if starting_fuel_litres is not None:
         starting_fuel_litres = Decimal(starting_fuel_litres)
-        if vehicle.tank_litres and starting_fuel_litres > vehicle.tank_litres:
-            raise TripSaveError(
-                f"Starting fuel can't be more than the {vehicle}'s {vehicle.tank_litres} L tank."
-            )
+    check_starting_fuel(user, vehicle, starting_fuel_litres)
 
     price, litres, total_cost = calculate_cost(
         zone, vehicle, distance_km, is_round_trip, trip_date, custom_price
@@ -144,12 +179,7 @@ def update_trip(trip, custom_price=None):
     original = Trip.objects.get(pk=trip.pk)
     route_changed = any(getattr(original, f) != getattr(trip, f) for f in ROUTE_FIELDS)
 
-    # Rule 12: starting fuel can't exceed the tank size when it's known.
-    if trip.starting_fuel_litres is not None:
-        if trip.vehicle.tank_litres and trip.starting_fuel_litres > trip.vehicle.tank_litres:
-            raise TripSaveError(
-                f"Starting fuel can't be more than the {trip.vehicle}'s {trip.vehicle.tank_litres} L tank."
-            )
+    check_starting_fuel(trip.user, trip.vehicle, trip.starting_fuel_litres)
 
     # The price changes if the driver typed one, or went back to the zone price.
     price_changed = (
@@ -175,14 +205,14 @@ def update_trip(trip, custom_price=None):
 class GarageError(Exception):
     """A business rule stopped a garage change."""
 
-def add_to_garage(user, vehicle, nickname=""):
+def add_to_garage(user, vehicle, nickname="", tank_litres=None):
     """Add a catalogue vehicle to a driver's garage."""
     if GarageVehicle.objects.filter(user=user, vehicle=vehicle).exists():
         raise GarageError("This vehicle is already in your garage.")
     try:
         with transaction.atomic():
             return GarageVehicle.objects.create(
-                user=user, vehicle=vehicle, nickname=nickname
+                user=user, vehicle=vehicle, nickname=nickname, tank_litres=tank_litres
             )
     except IntegrityError:
         # Two requests passed the check above at the same time;

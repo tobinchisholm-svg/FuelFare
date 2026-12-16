@@ -11,6 +11,19 @@
 <p>Fuel used: {{ trip.litres_used }} L</p>
 <p>Gas price at the time: ${{ trip.price_per_litre }}/L ({{ trip.get_price_source_display|lower }})</p>
 <p>Total cost: ${{ trip.total_cost }}</p>
+{% if fuel_plan %}
+  {% if fuel_plan.stops %}
+    <p><strong>You'll need at least {{ fuel_plan.stops }} gas stop{{ fuel_plan.stops|pluralize }}.</strong>
+    {% if fuel_plan.range_km %}Fill up within about {{ fuel_plan.range_km }} km of leaving.{% else %}Fill up before you leave.{% endif %}</p>
+  {% else %}
+    <p><strong>You can make this without stopping for gas</strong>, with about {{ fuel_plan.left }} L left.</p>
+  {% endif %}
+  <p>Based on {% if fuel_plan.full_tank %}a full {{ fuel_plan.tank }} L tank{% else %}starting with {{ fuel_plan.start }} L{% endif %}, keeping 10% of the tank in reserve. Weather, speed and traffic can change how far you get.</p>
+{% elif car %}
+  <p><a href="{% url 'garage-update' car.pk %}">Add your tank size</a> to see if you'll need to stop for gas.</p>
+{% else %}
+  <p>Add this vehicle to your garage with its tank size to see if you'll need to stop for gas.</p>
+{% endif %}
 <p><a href="{% url 'trip-update' trip.pk %}">Edit</a></p>
 <p><a href="{% url 'trip-delete' trip.pk %}">Delete</a></p>
 <p><a href="{% url 'trip-list' %}">Back to my trips</a></p>

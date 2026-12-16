@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Find your vehicle — FuelFare{% endblock %}
 {% block content %}
 <h2>Find your vehicle</h2>
+<p>Pick a year, make and model, then add the version that matches your car's engine and transmission.</p>
 
-<form method="get">
+<form method="get" id="vehicle-search">
   {{ form.non_field_errors }}
   {% for field in form %}
     <div>
@@ -16,34 +18,40 @@
   <a href="{% url 'vehicle-search' %}">Clear</a>
 </form>
 
-{% if zone %}<p>Costs use current gas prices in {{ zone }}.</p>{% endif %}
-
-<table>
-  <thead>
-    <tr>
-      <th>Vehicle</th>
-      <th>Transmission</th>
-      <th>Fuel</th>
-      <th>L/100 km</th>
-      <th>Tank</th>
-      <th>Cost per 100 km</th>
-      <th></th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for vehicle in vehicles %}
+<div id="results" aria-live="polite">
+{% if match_count is not None %}
+  <p>{{ match_count }} version{{ match_count|pluralize }} found.
+  {% if match_count > max_results %}Showing the {{ max_results }} cheapest to drive. Pick a model to narrow it down.{% endif %}
+  {% if zone %}Costs use current gas prices in {{ zone }}.{% endif %}</p>
+  <table>
+    <thead>
       <tr>
-        <td>{{ vehicle }}</td>
-        <td>{{ vehicle.transmission }}</td>
-        <td>{{ vehicle.fuel_type }}</td>
-        <td>{{ vehicle.combined_l_100km }}</td>
-        <td>{% if vehicle.tank_litres %}{{ vehicle.tank_litres }} L{% else %}Unknown{% endif %}</td>
-        <td>{% if vehicle.cost_per_100km %}${{ vehicle.cost_per_100km|floatformat:2 }}{% else %}No price{% endif %}</td>
-        <td><a href="{% url 'garage-add' vehicle.pk %}">Add to my garage</a></td>
+        <th>Vehicle</th>
+        <th>Cylinders</th>
+        <th>Transmission</th>
+        <th>Fuel</th>
+        <th>L/100 km</th>
+        <th>Cost per 100 km</th>
+        <th></th>
       </tr>
-    {% empty %}
-      <tr><td colspan="7">No vehicles match your search.</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
+    </thead>
+    <tbody>
+      {% for vehicle in vehicles %}
+        <tr>
+          <td>{{ vehicle }}</td>
+          <td>{{ vehicle.cylinders }}</td>
+          <td>{{ vehicle.transmission_name }}</td>
+          <td>{{ vehicle.fuel_type }}</td>
+          <td>{{ vehicle.combined_l_100km }}</td>
+          <td>{% if vehicle.cost_per_100km %}${{ vehicle.cost_per_100km|floatformat:2 }}{% else %}No price{% endif %}</td>
+          <td><a href="{% url 'garage-add' vehicle.pk %}">Add to my garage</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7">No vehicles match your search.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+</div>
+<script src="{% static 'fuelfare/vehicle_search.js' %}" defer></script>
 {% endblock %}

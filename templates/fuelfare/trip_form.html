@@ -3,6 +3,9 @@
 {% block title %}Plan a trip — FuelFare{% endblock %}
 {% block content %}
 <h2>{% if object %}Edit trip{% else %}Plan a trip{% endif %}</h2>
+{% if not form.garage and not object %}
+<p>Your garage is empty. <a href="{% url 'vehicle-search' %}">Find your vehicle</a> and add it first.</p>
+{% endif %}
 <form method="post" id="trip-form" data-price-url="{% url 'trip-price' %}">
   {% csrf_token %}
   {{ form.non_field_errors }}
@@ -11,6 +14,7 @@
     <div>
       {{ field.label_tag }}
       {{ field }}
+      {% if field.name == "vehicle" %}<a href="{% url 'vehicle-search' %}">Add another vehicle</a>{% endif %}
       {% if field.name == "price_cents" %}
         <button type="button" id="use-zone-price" hidden>Use zone price</button>
         <p id="price-info" role="status">Leave blank to use the zone price.</p>

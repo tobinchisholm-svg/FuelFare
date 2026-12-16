@@ -2,7 +2,7 @@
 {% block title %}Add to garage — FuelFare{% endblock %}
 {% block content %}
 <h2>Add {{ vehicle }} to your garage</h2>
-<p>{{ vehicle.transmission }}, {{ vehicle.fuel_type }}, {{ vehicle.combined_l_100km }} L/100 km{% if vehicle.tank_litres %}, {{ vehicle.tank_litres }} L tank{% endif %}</p>
+<p>{{ vehicle.transmission_name }}, {{ vehicle.fuel_type }}, {{ vehicle.combined_l_100km }} L/100 km{% if vehicle.tank_litres %}, {{ vehicle.tank_litres }} L tank{% endif %}</p>
 <form method="post">
   {% csrf_token %}
   {{ form.non_field_errors }}
@@ -10,6 +10,7 @@
     <div>
       {{ field.label_tag }}
       {{ field }}
+      {% if field.help_text %}<p>{{ field.help_text }}</p>{% endif %}
       {{ field.errors }}
     </div>
   {% endfor %}

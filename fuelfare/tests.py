@@ -27,6 +27,7 @@ from .services import (
     TripSaveError,
     add_to_garage,
     find_zone,
+    plan_fuel,
     save_trip_with_stops,
     update_trip,
 )
@@ -105,6 +106,7 @@ class RequiredBehaviourTests(FuelFareTestCase):
     """The six behaviours Requirement F asks for."""
 
     def setUp(self):
+        add_to_garage(self.driver, self.civic)
         self.client.login(username="driver", password="test-pass-123")
 
     def test_1_create_trip_through_form(self):
@@ -251,6 +253,7 @@ class GasPriceFillTests(FuelFareTestCase):
     """The zone price lookup, and drivers typing in their own price."""
 
     def setUp(self):
+        add_to_garage(self.driver, self.civic)
         self.client.login(username="driver", password="test-pass-123")
         self.lookup = {
             "start_location": "Port Hawkesbury, NS",
@@ -466,3 +469,144 @@ class BoardPriceTests(TestCase):
         with self.assertRaisesMessage(CommandError, "No prices were changed"):
             self.update(newer)
         self.assertEqual(GasPrice.objects.count(), 18)
+
+
+class TankTests(FuelFareTestCase):
+    """Tank size in the garage, and whether a trip needs gas stops."""
+
+    def setUp(self):
+        self.client.login(username="driver", password="test-pass-123")
+        Vehicle.objects.update(tank_litres=None)
+        self.civic.refresh_from_db()
+
+    def plan(self, **changes):
+        return plan_fuel(save_trip_with_stops(**self.trip_values(**changes)))
+
+    def test_tank_size_is_optional(self):
+        self.client.post(reverse("garage-add", args=[self.civic.pk]), {"nickname": "", "tank_litres": ""})
+        car = GarageVehicle.objects.get()
+        self.assertIsNone(car.tank_size)
+
+        trip = save_trip_with_stops(**self.trip_values(starting_fuel_litres=Decimal("90")))
+        self.assertIsNone(plan_fuel(trip))
+        response = self.client.get(reverse("trip-detail", args=[trip.pk]))
+        self.assertContains(response, "Add your tank size")
+
+    def test_driver_tank_size_wins(self):
+        Vehicle.objects.filter(pk=self.civic.pk).update(tank_litres=Decimal("50.0"))
+        self.client.post(reverse("garage-add", args=[self.civic.pk]), {"tank_litres": "47"})
+
+        self.assertEqual(GarageVehicle.objects.get().tank_size, Decimal("47"))
+        with self.assertRaisesMessage(TripSaveError, "47.0 L tank"):
+            save_trip_with_stops(**self.trip_values(starting_fuel_litres=Decimal("48")))
+
+    def test_unlikely_tank_sizes_are_refused(self):
+        for size in ["0", "-5", "5", "900"]:
+            with self.subTest(size):
+                response = self.client.post(
+                    reverse("garage-add", args=[self.civic.pk]), {"tank_litres": size}
+                )
+                self.assertTrue(response.context["form"].errors["tank_litres"])
+
+    def test_gas_stops(self):
+        # 50 L tank with a 5 L reserve leaves 45 L to use: 592 km at 7.6 L/100 km.
+        add_to_garage(self.driver, self.civic, tank_litres=Decimal("50"))
+        for km, start, stops in [
+            ("416", None, 0), ("592", None, 0), ("593", None, 1),
+            ("1184", None, 1), ("1185", None, 2),
+            ("416", Decimal("40"), 0), ("416", Decimal("10"), 1), ("10", Decimal("0"), 1),
+        ]:
+            with self.subTest(km=km, start=start):
+                plan = self.plan(distance_km=km, starting_fuel_litres=start)
+                self.assertEqual(plan["stops"], stops)
+
+    def test_trip_page_shows_gas_stops(self):
+        add_to_garage(self.driver, self.civic, tank_litres=Decimal("50"))
+        for km, start, message in [
+            ("416", None, "You can make this without stopping for gas"),
+            ("416", Decimal("10"), "Fill up within about 65 km"),
+            ("416", Decimal("3"), "Fill up before you leave"),
+        ]:
+            trip = save_trip_with_stops(
+                **self.trip_values(distance_km=km, starting_fuel_litres=start)
+            )
+            response = self.client.get(reverse("trip-detail", args=[trip.pk]))
+            self.assertContains(response, message)
+
+    def test_trip_form_only_offers_my_cars(self):
+        add_to_garage(self.driver, self.civic, nickname="Daily")
+        add_to_garage(self.other, self.corolla)
+        response = self.client.get(reverse("trip-create"))
+        self.assertContains(response, "Daily (2015 Honda Civic 1.8L)")
+        self.assertNotContains(response, "Corolla")
+
+        response = self.client.post(
+            reverse("trip-create"), self.trip_form(vehicle=self.corolla.pk)
+        )
+        self.assertTrue(response.context["form"].errors["vehicle"])
+
+    def test_trip_can_be_edited_after_its_car_leaves_the_garage(self):
+        trip = save_trip_with_stops(**self.trip_values())
+        response = self.client.post(
+            reverse("trip-update", args=[trip.pk]), self.trip_form(name="Edited")
+        )
+        self.assertEqual(response.status_code, 302)
+
+
+class VehicleCatalogueTests(TestCase):
+    """Loading the official ratings, and finding a car in them."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("load_vehicles", stdout=StringIO())
+
+    def search(self, **picks):
+        return self.client.get(reverse("vehicle-search"), picks).context
+
+    def test_every_vehicle_is_loaded_once(self):
+        self.assertEqual(Vehicle.objects.count(), 28044)
+        call_command("load_vehicles", stdout=StringIO())
+        self.assertEqual(Vehicle.objects.count(), 28044)
+
+    def test_ratings_match_the_official_files(self):
+        car = Vehicle.objects.get(
+            year=2010, make="Toyota", model="Corolla", engine_litres=Decimal("1.8"),
+            transmission="A4",
+        )
+        self.assertEqual(
+            (car.city_l_100km, car.highway_l_100km, car.combined_l_100km),
+            (Decimal("8.8"), Decimal("6.8"), Decimal("7.9")),
+        )
+        self.assertEqual(car.fuel_type.name, "Regular")
+        self.assertEqual(car.transmission_name, "Automatic, 4-speed")
+
+    def test_vehicle_listed_twice_keeps_the_higher_rating(self):
+        truck = Vehicle.objects.get(
+            year=1995, make="Chevrolet", model="C1500", engine_litres=Decimal("5.7"),
+            transmission="M5",
+        )
+        self.assertEqual(truck.combined_l_100km, Decimal("18.8"))
+
+    def test_lists_narrow_down(self):
+        context = self.search(year=2013, make="Hyundai", model="Elantra")
+        models = [value for value, _ in context["form"].fields["model"].choices]
+        self.assertIn("Elantra GT", models)
+        self.assertNotIn("Civic", models)
+        self.assertEqual(context["match_count"], 2)
+
+    def test_pick_that_no_longer_fits_is_cleared(self):
+        # Pontiac closed before 2015, so it can't stay picked.
+        context = self.search(year=2015, make="Pontiac", model="Vibe")
+        self.assertEqual(context["form"].cleaned_data["make"], "")
+        self.assertEqual(context["form"].cleaned_data["model"], "")
+
+    def test_empty_search_lists_nothing(self):
+        self.assertIsNone(self.search()["match_count"])
+        self.assertEqual(len(self.search(make="Toyota")["vehicles"]), 100)
+
+    def test_unused_sample_cars_are_removed(self):
+        call_command("seed_fuelfare", stdout=StringIO())
+        call_command("load_vehicles", stdout=StringIO())
+        fake = Vehicle.objects.filter(year=2018, model="Golf GTI", fuel_type__name="Premium")
+        self.assertFalse(fake.exists())
+        self.assertTrue(Vehicle.objects.filter(model="Civic", transmission="A5", year=2015).exists())

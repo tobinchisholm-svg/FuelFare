@@ -29,23 +29,23 @@ The examples use the seeded demo data (see [README → Seed data](../README.md#s
 ## 2. Find a vehicle
 
 1. Click **Find a vehicle**.
-2. Filter by **year**, **make**, **model** (any part of the name, e.g. `cor`), **engine size** and **price zone**. Leave a filter blank to match everything.
-3. Click **Search**, or **Clear** to reset.
+2. Pick a **year**, then a **make**, then a **model**. Each list only shows what matches the ones before it. You can also change the **price zone**.
+3. The versions that match appear by themselves. If they don't, click **Search**. **Clear** starts over.
 
-Results show each vehicle's fuel type, combined L/100 km, tank size and **cost per 100 km**. The cost is the combined rating × the newest gas price for that fuel in the chosen zone. The cheapest vehicle is listed first. With no zone picked, FuelFare uses **NS Zone 5**.
+Results show each version's cylinders, transmission, fuel type, combined L/100 km and **cost per 100 km**. The cost is the combined rating × the newest gas price for that fuel in the chosen zone. The cheapest is listed first, up to 100 at a time. With no zone picked, FuelFare uses **NS Zone 5**. There are 28,044 gas and diesel vehicles from 1995 to 2026. Electric, plug-in, ethanol and natural gas vehicles aren't included.
 
 ## 3. Build your garage
 
 1. On **Find a vehicle**, click **Add to my garage** next to a vehicle.
-2. Optionally give it a nickname (e.g. "Daily Civic") and save.
+2. Optionally give it a nickname (e.g. "Daily Civic") and its tank size in litres, then save. The tank size is in the owner's manual. Leave it blank if you don't know.
 3. **My garage** lists each vehicle with its tank size, number of trips, litres used and total spent, plus totals for all your trips.
-4. Use **Edit** to change the nickname, or **Remove** (then confirm) to take it out of your garage. Removing a garage entry doesn't delete any trips.
+4. Use **Edit** to change the nickname or tank size, or **Remove** (then confirm) to take it out of your garage. Removing a garage entry doesn't delete any trips.
 
 ## 4. Plan a trip
 
 1. Click **Plan a trip**.
 2. Fill in:
-   - **Vehicle**: any catalogue vehicle
+   - **Vehicle**: one of the cars in your garage
    - **Start location**: start typing and pick a Nova Scotia community from the list (e.g. `Mulgrave, Guysborough County`). You can also type a name yourself, like `Truro`
    - **Destination**: required
    - **Distance (km)**: one way
@@ -60,6 +60,7 @@ Results show each vehicle's fuel type, combined L/100 km, tank size and **cost p
    - price = the price you typed, or the zone price if you didn't change it
    - cost = litres × price per litre (both rounded to the cent)
 4. The trip detail page opens, showing the route, zone, litres, the price at the time, and the total cost.
+5. If FuelFare knows the tank size, it also says if you'll need to stop for gas. It assumes a full tank unless you entered a starting fuel, and keeps 10% of the tank in reserve.
 
 **Worked example (seed data):** a 2015 Honda Civic (7.6 L/100 km) on a 270 km round trip from Port Hawkesbury (NS Zone 5, Regular $1.591/L) uses 41.04 L and costs **$65.29**.
 

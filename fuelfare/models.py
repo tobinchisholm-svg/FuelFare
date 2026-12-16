@@ -88,6 +88,16 @@ class Vehicle(models.Model):
     def __str__(self):
         return f"{self.year} {self.make} {self.model} {self.engine_litres}L"
 
+    @property
+    def transmission_name(self):
+        """Turn Natural Resources Canada's code into words: 'AS6' is 'Automatic, 6-speed'."""
+        kinds = {"A": "Automatic", "AS": "Automatic", "AM": "Automated manual",
+                 "AV": "CVT", "M": "Manual"}
+        letters = self.transmission.rstrip("0123456789")
+        speeds = self.transmission[len(letters):]
+        name = kinds.get(letters, self.transmission)
+        return f"{name}, {speeds}-speed" if speeds and letters in kinds else name
+
 
 # PriceZone
 # What it is: a gas pricing zone, such as NS Zone 1.
@@ -209,7 +219,8 @@ class GasPrice(models.Model):
 # GarageVehicle
 # What it is: a vehicle that a driver has saved to their own garage.
 # What it does: connects drivers to catalogue vehicles, and stores the
-# driver's nickname for each one.
+# driver's nickname for each one. It also stores the tank size the driver entered,
+# because the official ratings don't include it.
 # Rules: a driver can only save the same vehicle once. Deleting a driver
 # removes their garage.
 class GarageVehicle(models.Model):
@@ -224,7 +235,12 @@ class GarageVehicle(models.Model):
         related_name="garage_entries",
     )
     nickname = models.CharField(max_length=40, blank=True)
-
+    tank_litres = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         ordering = ["user", "nickname"]
@@ -233,11 +249,19 @@ class GarageVehicle(models.Model):
                 fields=["user", "vehicle"],
                 name="unique_garage_vehicle_per_user",
             ),
-
+            models.CheckConstraint(
+                condition=Q(tank_litres__gt=0),
+                name="garage_tank_litres_above_0",
+            ),
         ]
 
     def __str__(self):
         return self.nickname or str(self.vehicle)
+
+    @property
+    def tank_size(self):
+        """The driver's own tank size, or the catalogue's if they didn't enter one."""
+        return self.tank_litres or self.vehicle.tank_litres
 
 
 # Trip

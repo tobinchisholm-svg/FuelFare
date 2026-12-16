@@ -19,6 +19,7 @@ from .services import (
     add_to_garage,
     find_gas_price,
     find_zone,
+    plan_fuel,
     save_trip_with_stops,
     update_trip,
 )
@@ -42,7 +43,21 @@ class TripDetailView(DriverTripMixin, DetailView):
     template_name = "fuelfare/trip_detail.html"
     context_object_name = "trip"
 
-class TripCreateView(LoginRequiredMixin, FormView):
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["fuel_plan"] = plan_fuel(self.object)
+        context["car"] = GarageVehicle.objects.filter(
+            user=self.request.user, vehicle=self.object.vehicle
+        ).first()
+        return context
+
+class TripFormMixin:
+    """Gives TripForm the driver, so it can list their cars."""
+
+    def get_form_kwargs(self):
+        return {**super().get_form_kwargs(), "user": self.request.user}
+
+class TripCreateView(LoginRequiredMixin, TripFormMixin, FormView):
     form_class = TripForm
     template_name = "fuelfare/trip_form.html"
 
@@ -56,7 +71,7 @@ class TripCreateView(LoginRequiredMixin, FormView):
             return self.form_invalid(form)
         return redirect("trip-detail", pk=trip.pk)
 
-class TripUpdateView(DriverTripMixin, UpdateView):
+class TripUpdateView(DriverTripMixin, TripFormMixin, UpdateView):
     form_class = TripForm
     template_name = "fuelfare/trip_form.html"
 
@@ -103,11 +118,13 @@ class TripDeleteView(DriverTripMixin, DeleteView):
     success_url = reverse_lazy("trip-list")
 
 class VehicleSearchView(ListView):
+    max_results = 100
     template_name = "fuelfare/vehicle_search.html"
     context_object_name = "vehicles"
 
     def get_queryset(self):
         self.form = VehicleSearchForm(self.request.GET or None)
+        self.match_count = None
         vehicles = Vehicle.objects.select_related("fuel_type")
         zone = None
 
@@ -118,18 +135,21 @@ class VehicleSearchView(ListView):
 
         if self.form.is_valid():
             data = self.form.cleaned_data
+            zone = data["zone"]
             if data["year"]:
                 vehicles = vehicles.filter(year=data["year"])
             if data["make"]:
                 vehicles = vehicles.filter(make=data["make"])
             if data["model"]:
-                vehicles = vehicles.filter(model__icontains=data["model"])
-            if data["engine_litres"]:
-                vehicles = vehicles.filter(engine_litres=data["engine_litres"])
-            zone = data["zone"]
+                vehicles = vehicles.filter(model=data["model"])
 
         # Default to NS Zone 5 when no zone is picked
         self.zone = zone or PriceZone.objects.filter(name="NS Zone 5").first()
+
+        # There are thousands of vehicles, so wait until the driver picks something.
+        if not (self.form.is_valid() and any(data[f] for f in ("year", "make", "model"))):
+            return vehicles.none()
+        self.match_count = vehicles.count()
 
         # The newest price for each car's fuel type in this zone
         current_price = (
@@ -150,13 +170,15 @@ class VehicleSearchView(ListView):
                     output_field=DecimalField(max_digits=8, decimal_places=3),
                 )
             )
-            .order_by(F("cost_per_100km").asc(nulls_last=True), "make")
-        )
+            .order_by(F("cost_per_100km").asc(nulls_last=True), "make", "model", "pk")
+        )[:self.max_results]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["form"] = self.form
         context["zone"] = self.zone
+        context["match_count"] = self.match_count
+        context["max_results"] = self.max_results
         return context
 
 class GarageAddView(LoginRequiredMixin, FormView):
@@ -167,6 +189,9 @@ class GarageAddView(LoginRequiredMixin, FormView):
         super().setup(request, *args, **kwargs)
         self.vehicle = get_object_or_404(Vehicle, pk=kwargs["vehicle_pk"])
 
+    def get_initial(self):
+        return {"tank_litres": self.vehicle.tank_litres}
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["vehicle"] = self.vehicle
@@ -174,7 +199,7 @@ class GarageAddView(LoginRequiredMixin, FormView):
 
     def form_valid(self, form):
         try:
-            add_to_garage(self.request.user, self.vehicle, form.cleaned_data["nickname"])
+            add_to_garage(self.request.user, self.vehicle, **form.cleaned_data)
         except GarageError as error:
             form.add_error(None, str(error))
             return self.form_invalid(form)
@@ -218,6 +243,9 @@ class GarageUpdateView(DriverGarageMixin, UpdateView):
     template_name = "fuelfare/garage_form.html"
     context_object_name = "car"
     success_url = reverse_lazy("garage-list")
+
+    def get_initial(self):
+        return {"tank_litres": self.object.tank_size}
 
 
 class GarageDeleteView(DriverGarageMixin, DeleteView):

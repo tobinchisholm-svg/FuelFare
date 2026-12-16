@@ -21,9 +21,9 @@
     {% for car in garage %}
       <tr>
         <td>{{ car.nickname|default:"—" }}</td>
-        <td>{{ car.vehicle }}</td>
+        <td>{{ car.vehicle }}, {{ car.vehicle.transmission_name }}</td>
         <td>{{ car.vehicle.fuel_type }}</td>
-        <td>{% if car.vehicle.tank_litres %}{{ car.vehicle.tank_litres }} L{% else %}Unknown{% endif %}</td>
+        <td>{% if car.tank_size %}{{ car.tank_size }} L{% else %}<a href="{% url 'garage-update' car.pk %}">Add tank size</a>{% endif %}</td>
         <td>{{ car.trip_count }}</td>
         <td>{{ car.total_litres|default:0 }} L</td>
         <td>${{ car.total_spent|default:"0.00" }}</td>
