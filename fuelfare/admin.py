@@ -2,6 +2,7 @@ from django.contrib import admin
 
 from .models import (
     ContactMessage,
+    DriverSettings,
     FuelType,
     GarageVehicle,
     GasPrice,
@@ -62,5 +63,6 @@ class ContactMessageAdmin(admin.ModelAdmin):
     readonly_fields = ["created_at"]
 
 
+admin.site.register(DriverSettings)
 admin.site.register(FuelType)
 admin.site.register(PriceZone)

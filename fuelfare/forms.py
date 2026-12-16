@@ -4,7 +4,8 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from .models import ContactMessage, FuelType, GarageVehicle, PriceZone, Trip, Vehicle, ZoneArea
+from .models import ContactMessage, DriverSettings, FuelType, GarageVehicle, PriceZone, Trip, Vehicle, ZoneArea
+from .services import TripSaveError, find_zone, get_settings
 
 
 class TripForm(forms.ModelForm):
@@ -72,6 +73,11 @@ class TripForm(forms.ModelForm):
         self.fields["vehicle"].empty_label = "Pick a car from My Garage"
         if not trip.pk:
             self.initial.setdefault("trip_date", timezone.localdate())
+            if user.is_authenticated:
+                saved = get_settings(user)
+                self.initial.setdefault("start_location", saved.home_town)
+                if saved.usual_car:
+                    self.initial.setdefault("vehicle", saved.usual_car.vehicle_id)
             if len(self.garage) == 1:
                 self.initial.setdefault("vehicle", next(iter(self.garage)))
         if trip.pk:
@@ -219,6 +225,56 @@ class AccountForm(forms.ModelForm):
         model = get_user_model()
         fields = ["username", "email"]
         help_texts = {"username": ""}
+
+
+class DriverSettingsForm(forms.ModelForm):
+    """What to fill in on a new trip. The theme saves on its own."""
+
+    class Meta:
+        model = DriverSettings
+        fields = ["home_town", "usual_car"]
+        widgets = {
+            "home_town": forms.TextInput(
+                attrs={"list": "places", "autocomplete": "off", "placeholder": "Start typing a town"}
+            ),
+        }
+        help_texts = {
+            "home_town": "Fills in From on a new trip, and sets your local gas price.",
+            "usual_car": "Picked for you on a new trip.",
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["usual_car"].queryset = GarageVehicle.objects.filter(
+            user=self.instance.user
+        ).select_related("vehicle")
+        self.fields["usual_car"].empty_label = "None"
+
+    def clean_home_town(self):
+        town = self.cleaned_data["home_town"]
+        if town:
+            try:
+                find_zone(town)
+            except TripSaveError as error:
+                raise forms.ValidationError(str(error))
+        return town
+
+
+class DeleteAccountForm(forms.Form):
+    password = forms.CharField(
+        label="Your password", strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        if not self.user.check_password(password):
+            raise forms.ValidationError("That isn't your password.")
+        return password
 
 
 class ContactForm(forms.ModelForm):

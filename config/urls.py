@@ -20,6 +20,7 @@ from django.views.generic import TemplateView
 from fuelfare.views import (
     AccountView,
     ContactView,
+    DeleteAccountView,
     GarageAddView,
     GarageDeleteView,
     GarageListView,
@@ -27,6 +28,8 @@ from fuelfare.views import (
     GasPricesView,
     HomeView,
     OwnVehicleView,
+    ResetPasswordView,
+    ThemeView,
     VehicleSearchView,
 )
 
@@ -44,6 +47,9 @@ urlpatterns = [
        path("garage/own/", OwnVehicleView.as_view(), name="garage-own"),
        path("prices/", GasPricesView.as_view(), name="gas-prices"),
        path("account/", AccountView.as_view(), name="account"),
+       path("account/theme/", ThemeView.as_view(), name="account-theme"),
+       path("account/password/", ResetPasswordView.as_view(), name="account-password"),
+       path("account/delete/", DeleteAccountView.as_view(), name="account-delete"),
        path("help/", TemplateView.as_view(template_name="fuelfare/help.html"), name="help"),
        path("contact/", ContactView.as_view(), name="contact"),
 ]

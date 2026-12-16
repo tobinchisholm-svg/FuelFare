@@ -797,29 +797,91 @@ class NewPageTests(FuelFareTestCase):
         self.client.post(reverse("garage-delete", args=[car.pk]))
         self.assertTrue(Vehicle.objects.filter(pk=self.civic.pk).exists())
 
-    def test_account_changes(self):
+    def test_account_details(self):
         url = reverse("account")
         details = {"username": "driver2", "email": "d@example.com"}
         self.assertRedirects(self.client.post(url, details), url)
         self.driver.refresh_from_db()
         self.assertEqual(self.driver.username, "driver2")
-        self.assertTrue(self.driver.check_password("test-pass-123"))
-
-        # A taken username is refused
         self.assertContains(self.client.post(url, details | {"username": "other"}), "already exists")
 
-        # A wrong current password changes nothing
+    def test_reset_password(self):
+        url = reverse("account-password")
         passwords = {"new_password1": "Zebra-run-88", "new_password2": "Zebra-run-88"}
-        wrong = self.client.post(url, details | passwords | {"old_password": "nope"})
+        wrong = self.client.post(url, passwords | {"old_password": "nope"})
         self.assertContains(wrong, "entered incorrectly")
         self.driver.refresh_from_db()
         self.assertTrue(self.driver.check_password("test-pass-123"))
 
-        # The right one does, and keeps the driver logged in
-        right = details | passwords | {"old_password": "test-pass-123"}
-        self.assertRedirects(self.client.post(url, right), url)
+        # The redirect only works if the driver is still logged in.
+        right = self.client.post(url, passwords | {"old_password": "test-pass-123"})
+        self.assertRedirects(right, reverse("account"))
         self.driver.refresh_from_db()
         self.assertTrue(self.driver.check_password("Zebra-run-88"))
+
+    def test_theme_stays_after_logging_out(self):
+        url = reverse("account-theme")
+        self.assertContains(self.client.get(reverse("home")), 'data-theme="light"')
+        self.client.post(url, {"theme": "dark"})
+        self.assertContains(self.client.get(reverse("home")), 'data-theme="dark"')
+        self.assertEqual(self.client.post(url, {"theme": "pink"}).status_code, 400)
+        self.client.post(reverse("logout"))
+        self.assertContains(self.client.get(reverse("login")), 'data-theme="dark"')
+
+    def test_home_town_and_usual_car_fill_in_new_trips(self):
+        add_to_garage(self.driver, self.civic)
+        car = add_to_garage(self.driver, self.corolla)
+        details = {"username": "driver", "email": "", "home_town": "Port Hawkesbury",
+                   "usual_car": car.pk}
+        self.client.post(reverse("account"), details)
+        form = self.client.get(reverse("trip-create")).context["form"]
+        self.assertEqual(form["start_location"].value(), "Port Hawkesbury")
+        self.assertEqual(form["vehicle"].value(), self.corolla.pk)
+        # A trip that's already filled in keeps its own values.
+        asked = {"start_location": "Antigonish", "vehicle": self.civic.pk}
+        form = self.client.get(reverse("trip-create"), asked).context["form"]
+        self.assertEqual(form["start_location"].value(), "Antigonish")
+        self.assertEqual(form["vehicle"].value(), str(self.civic.pk))
+        # Removing the car only clears that setting.
+        self.client.post(reverse("garage-delete", args=[car.pk]))
+        self.driver.driver_settings.refresh_from_db()
+        self.assertIsNone(self.driver.driver_settings.usual_car)
+
+    def test_settings_refuse_unknown_towns_and_other_drivers_cars(self):
+        theirs = add_to_garage(self.other, self.civic)
+        details = {"username": "driver", "email": ""}
+        for changes, name in [({"home_town": "Nowhere"}, "home_town"),
+                              ({"usual_car": theirs.pk}, "usual_car")]:
+            with self.subTest(name):
+                response = self.client.post(reverse("account"), details | changes)
+                self.assertTrue(response.context["settings_form"].errors[name])
+
+    def test_local_price_shows_before_a_trip_is_filled_in(self):
+        self.assertContains(self.client.get(reverse("trip-create")), "159.1¢/L")
+        GasPrice.objects.all().delete()
+        self.assertContains(self.client.get(reverse("trip-create")), "Pick a car and a start town")
+
+    def test_delete_account(self):
+        url = reverse("account-delete")
+        self.own_car()
+        own = GarageVehicle.objects.get().vehicle
+        save_trip_with_stops(**self.trip_values(vehicle=own), stops=[self.stop()])
+        theirs = save_trip_with_stops(**self.trip_values(user=self.other))
+        self.client.post(reverse("account-theme"), {"theme": "dark"})
+
+        self.assertContains(self.client.post(url, {"password": "nope"}), "your password")
+        self.assertTrue(get_user_model().objects.filter(pk=self.driver.pk).exists())
+
+        self.assertRedirects(self.client.post(url, {"password": "test-pass-123"}), reverse("home"))
+        self.assertFalse(get_user_model().objects.filter(pk=self.driver.pk).exists())
+        self.assertEqual(list(Trip.objects.all()), [theirs])
+        self.assertFalse(Vehicle.objects.filter(pk=own.pk).exists())
+
+    def test_admin_account_is_not_deleted(self):
+        get_user_model().objects.filter(pk=self.driver.pk).update(is_staff=True)
+        response = self.client.post(reverse("account-delete"), {"password": "test-pass-123"})
+        self.assertContains(response, "admin site")
+        self.assertTrue(get_user_model().objects.filter(pk=self.driver.pk).exists())
 
     def test_contact_message_is_saved(self):
         data = {"name": "T", "email": "t@example.com", "topic": "idea", "message": "Hi"}

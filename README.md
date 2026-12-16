@@ -37,7 +37,8 @@ FuelFare is built with Django 5.2 and PostgreSQL 16. It runs as three Docker Com
 | Trip planning | `/trips/new/` | Finds the price zone from the start location and prices the trip. Round trips double the distance. |
 | Trip Results | `/trips/results/`, `/trips/<id>/` | Cost, gas stop advice, a map, and the same trip in your other cars. |
 | Gas Prices | `/prices/` | This week's maximum prices in all six zones, and a town lookup. |
-| Account, Help, Contact | `/account/`, `/help/`, `/contact/` | Contact messages are read in the admin site. |
+| Account | `/account/` | Light and dark mode, details, home town, usual car, password reset and account deletion. |
+| Help, Contact | `/help/`, `/contact/` | Contact messages are read in the admin site. |
 | Trip history | `/trips/` | List, view, edit and delete your own trips. Changing the route recalculates the zone, price and cost. |
 | Ownership | All driver pages | Drivers must log in and can only see or change their own trips and garage. Anyone else's records return 404. |
 | Data integrity | Database | Unique and check constraints, protected foreign keys, and transactions back up every business rule. |
@@ -141,7 +142,7 @@ The [user guide](docs/user-guide.md) covers every workflow and validation messag
 docker compose -f compose.assessment.yaml exec web python manage.py test
 ```
 
-The suite has 71 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
+The suite has 78 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The full matrix, and how this run relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests).
 
 Django creates a separate `test_<POSTGRES_DB>` database for each run and destroys it afterwards. Your data isn't touched.
 

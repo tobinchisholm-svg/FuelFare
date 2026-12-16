@@ -7,7 +7,7 @@ register = template.Library()
 @register.filter
 def cents(dollars):
     """Show a $/L price the way a pump sign does: 1.533 becomes 153.3."""
-    return "" if dollars is None else f"{dollars * 100:.1f}"
+    return "" if dollars in (None, "") else f"{dollars * 100:.1f}"
 
 
 @register.filter

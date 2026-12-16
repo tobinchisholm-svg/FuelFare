@@ -13,6 +13,10 @@ const warning = document.getElementById("price-warning");
 const zoneButton = document.getElementById("use-zone-price");
 const priceCard = document.getElementById("price-card"); // not on the home page
 
+// What the card said before a town was picked, to go back to.
+const cardLines = priceCard ? [...priceCard.querySelectorAll("p")] : [];
+const cardStart = cardLines.map((line) => [line.textContent, line.hidden]);
+
 let zonePrice = null; // the last price Django sent
 let lastRequest = 0;
 let timer = null;
@@ -40,7 +44,9 @@ function showStatus(note = "") {
     : `Filled in for ${zone}. You can change it.`;
   if (priceCard) {
     const range = min_cents ? `${min_cents} to ${max_cents}¢/L` : `Up to ${max_cents}¢/L`;
-    priceCard.querySelector(".big-price").textContent = `${max_cents}¢/L`;
+    const bigPrice = priceCard.querySelector(".big-price");
+    bigPrice.textContent = `${max_cents}¢/L`;
+    bigPrice.hidden = false;
     priceCard.querySelector("#zone-name").textContent = `${zone} ${fuel_type} · ${range}`;
     priceCard.querySelector("#price-week").textContent = `For the week of ${week_start}`;
   }
@@ -106,6 +112,9 @@ function noPrice(message, keepPrice) {
   warning.textContent = "";
   zoneButton.hidden = true;
   if (!keepPrice && !isCustom()) zonePrice = null;
+  cardLines.forEach((line, i) => {
+    [line.textContent, line.hidden] = cardStart[i];
+  });
 }
 
 // Show the details of the car that's picked.

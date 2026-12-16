@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static fuelfare_extras %}
 {% block title %}{% if object %}Edit Trip{% else %}Calculate Trip{% endif %} — FuelFare{% endblock %}
 {% block content %}
 <div class="title">
@@ -49,9 +49,10 @@
   <div class="stack">
     <section class="card" id="price-card">
       <h3>Local gas price</h3>
-      <p class="big-price">—</p>
-      <p class="small grey" id="zone-name">Pick a car and a start town.</p>
-      <p class="small grey" id="price-week"></p>
+      {# Starts with the price where the driver lives. trip_price.js updates it for the trip. #}
+      <p class="big-price"{% if not local_price %} hidden{% endif %}>{{ local_price.price_per_litre|cents }}¢/L</p>
+      <p class="small grey" id="zone-name">{% if local_price %}{{ local_price.zone|short_zone }} Regular{% if local_price.min_price_per_litre %} · {{ local_price.min_price_per_litre|cents }} to {{ local_price.price_per_litre|cents }}¢/L{% endif %}{% else %}Pick a car and a start town to see the price.{% endif %}</p>
+      <p class="small grey" id="price-week">{% if local_price %}For the week of {{ local_price.week_start|date:"Y-m-d" }}{% endif %}</p>
       <div class="links">
         <button class="link-button bold" type="button" id="use-zone-price" hidden>Use zone price</button>
         <a href="{% url 'gas-prices' %}">View Prices</a>

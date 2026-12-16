@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Delete account — FuelFare{% endblock %}
+{% block content %}
+<form class="card form-card raised dialog-card" method="post">
+  {% csrf_token %}
+  <div>
+    <h1>Delete your account?</h1>
+    <p class="grey">This deletes your garage and all your saved trips. You can't undo it.</p>
+  </div>
+  {{ form.non_field_errors }}
+  {% include "fuelfare/field.html" with field=form.password %}
+  <div class="buttons">
+    <button class="button" type="submit">Yes, Delete</button>
+    <a class="button plain" href="{% url 'account' %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

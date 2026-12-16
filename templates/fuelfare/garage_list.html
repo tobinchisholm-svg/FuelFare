@@ -30,8 +30,9 @@
         <a href="{% url 'trip-create' %}?vehicle={{ car.vehicle_id }}" aria-label="Plan a trip in {{ car }}">Plan a trip</a>
       </div>
     </article>
+  {% empty %}
+    <section class="card"><h2>Your garage is empty</h2><p class="grey">Add your car to see what your trips will cost.</p></section>
   {% endfor %}
-  <a class="add-car" href="{% url 'vehicle-search' %}">Add a new vehicle</a>
 </div>
 <section class="card total-bar"><b>All trips: {{ totals.trip_count }}</b><span class="grey">Total spent: <b style="color:var(--ink)">${{ totals.total_spent|default:"0.00" }}</b></span></section>
 {% endblock %}

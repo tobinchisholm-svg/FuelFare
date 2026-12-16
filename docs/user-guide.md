@@ -32,7 +32,7 @@ The examples use the seeded demo data (see [README → Seed data](../README.md#s
 
 1. Go to **My Garage**, then **Add Vehicle**.
 2. Pick a **year**, **make**, **model**, then **engine / trim**. Each list only shows what matches the ones before it.
-3. The **Vehicle preview** shows its fuel economy and the gas cost per 100 km in your price zone (Zone 5 until you save a trip).
+3. The **Vehicle preview** shows its fuel economy and the gas cost per 100 km in your price zone (from your home town or last trip, or Zone 5 if you have neither).
 4. Optionally add a nickname and the tank size in litres. The tank size is in the owner's manual. Leave it blank if you don't know.
 5. Click **Save to My Garage**.
 
@@ -80,7 +80,7 @@ There are 28,044 gas and diesel vehicles from 1995 to 2026. Electric, plug-in, e
 ## 6. Other pages
 
 - **Gas Prices** shows the maximum price in every zone this week. Type a town to find its zone.
-- **Account** changes your username, email or password.
+- **Account** has light and dark mode, your username and email, and your home town and usual car, which fill in new trips. **Reset Password** needs your current password. **Delete my account** also deletes your garage and trips.
 - **Contact** saves your message. Whoever runs FuelFare reads it in the admin site under **Contact messages**.
 
 ## Validation messages

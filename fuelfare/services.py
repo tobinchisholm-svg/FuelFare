@@ -3,9 +3,10 @@ import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction, IntegrityError
+from django.db.models import Q
 from django.utils import timezone
 
-from .models import GarageVehicle, GasPrice, PriceZone, Trip, TripFuelStop, Vehicle, ZoneArea
+from .models import DriverSettings, GarageVehicle, GasPrice, PriceZone, Trip, TripFuelStop, Vehicle, ZoneArea
 
 CENT = Decimal("0.01")
 
@@ -148,9 +149,19 @@ def newest_prices(zone=None):
         .distinct("zone__name", "fuel_type__name")
     )
 
+def get_settings(user):
+    """The driver's settings. They aren't in the database until something is saved."""
+    return DriverSettings.objects.filter(user=user).first() or DriverSettings(user=user)
+
 def home_zone(user):
-    """The zone this driver last started a trip in, or Zone 5 if they have no trips."""
+    """The zone of the driver's home town, or their last trip, or Zone 5."""
     if user.is_authenticated:
+        home_town = get_settings(user).home_town
+        if home_town:
+            try:
+                return find_zone(home_town)
+            except TripSaveError:
+                pass  # the place list changed since they saved it
         trip = Trip.objects.filter(user=user).select_related("zone").order_by("-created_at").first()
         if trip:
             return trip.zone
@@ -302,3 +313,13 @@ def remove_from_garage(car):
         car.delete()
         if vehicle.is_custom and not vehicle.trips.exists():
             vehicle.delete()
+
+def delete_account(user):
+    """Delete a driver and everything that's theirs, including cars they typed in."""
+    own_cars = Vehicle.objects.filter(is_custom=True).filter(
+        Q(garage_entries__user=user) | Q(trips__user=user)
+    )
+    with transaction.atomic():
+        car_ids = list(own_cars.values_list("pk", flat=True))
+        user.delete()
+        Vehicle.objects.filter(pk__in=car_ids).delete()

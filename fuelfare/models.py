@@ -456,3 +456,37 @@ class ContactMessage(models.Model):
 
     def __str__(self):
         return f"{self.get_topic_display()} ({self.name})"
+
+
+# DriverSettings
+# What it is: the choices a driver makes on the Account page.
+# What it does: sets the site's colours, and fills in the driver's home town and
+# usual car on a new trip.
+# Rules: one per driver. Deleting a driver removes it. Removing the usual car
+# from the garage only clears that choice.
+class DriverSettings(models.Model):
+    class Theme(models.TextChoices):
+        LIGHT = "light", "Light"
+        DARK = "dark", "Dark"
+        AUTO = "auto", "Match my device"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="driver_settings",
+    )
+    theme = models.CharField(max_length=5, choices=Theme.choices, default=Theme.LIGHT)
+    home_town = models.CharField(max_length=200, blank=True)
+    usual_car = models.ForeignKey(
+        GarageVehicle,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        verbose_name_plural = "driver settings"
+
+    def __str__(self):
+        return f"{self.user}'s settings"

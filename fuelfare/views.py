@@ -1,13 +1,14 @@
 from datetime import date
 
 from django.contrib import messages
-from django.contrib.auth import get_user_model, update_session_auth_hash
-from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.views import PasswordChangeView
+from django.db import transaction
 from django.db.models import (
     Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum,
 )
-from django.http import JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -19,17 +20,20 @@ from django.views.generic import (
 )
 
 from .forms import (
-    AccountForm, ContactForm, GarageVehicleForm, OwnVehicleForm, TripForm, VehicleSearchForm,
+    AccountForm, ContactForm, DeleteAccountForm, DriverSettingsForm, GarageVehicleForm,
+    OwnVehicleForm, TripForm, VehicleSearchForm,
 )
-from .models import GarageVehicle, GasPrice, PriceZone, Trip, Vehicle
+from .models import DriverSettings, GarageVehicle, GasPrice, PriceZone, Trip, Vehicle
 from .services import (
     GarageError,
     TripSaveError,
     add_own_vehicle,
     add_to_garage,
+    delete_account,
     find_gas_price,
     find_spot,
     find_zone,
+    get_settings,
     home_zone,
     newest_prices,
     plan_fuel,
@@ -48,6 +52,11 @@ class DriverTripMixin(LoginRequiredMixin):
         return Trip.objects.filter(user=self.request.user).select_related(
             "vehicle", "zone"
         )
+
+
+def local_gas_price(user):
+    """This week's Regular price where the driver lives."""
+    return newest_prices(home_zone(user)).filter(fuel_type__name="Regular").first()
 
 
 def trip_totals(user):
@@ -173,7 +182,9 @@ class TripResultsView(LoginRequiredMixin, TripFormMixin, View):
         except TripSaveError as error:
             if str(error):
                 form.add_error(None, str(error))
-            return render(request, "fuelfare/trip_form.html", {"form": form})
+            return render(request, "fuelfare/trip_form.html", {
+                "form": form, "local_price": local_gas_price(request.user),
+            })
 
         fields = {name: data[name] for name in form.fields if data.get(name)}
 
@@ -207,6 +218,11 @@ class TripCreateView(LoginRequiredMixin, TripFormMixin, FormView):
         initial["is_round_trip"] = "is_round_trip" in asked
         return initial
 
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            local_price=local_gas_price(self.request.user), **kwargs
+        )
+
     def form_valid(self, form):
         data = form.cleaned_data
         try:
@@ -220,6 +236,11 @@ class TripCreateView(LoginRequiredMixin, TripFormMixin, FormView):
 class TripUpdateView(DriverTripMixin, TripFormMixin, UpdateView):
     form_class = TripForm
     template_name = "fuelfare/trip_form.html"
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            local_price=local_gas_price(self.request.user), **kwargs
+        )
 
     def form_valid(self, form):
         try:
@@ -440,9 +461,7 @@ class HomeView(TemplateView):
         context = super().get_context_data(**kwargs)
         user = self.request.user
         context["form"] = TripForm(user=user)
-        context["local_price"] = (
-            newest_prices(home_zone(user)).filter(fuel_type__name="Regular").first()
-        )
+        context["local_price"] = local_gas_price(user)
         if user.is_authenticated:
             context["trips"] = Trip.objects.filter(user=user).order_by("-created_at")[:3]
         return context
@@ -485,35 +504,86 @@ class GasPricesView(TemplateView):
 
 
 class AccountView(LoginRequiredMixin, View):
-    """Change your username, email, or password. The password is only checked if it's filled in."""
+    """The driver's details and what to fill in on new trips."""
 
-    def show(self, account_form, password_form):
+    def show(self, account_form, settings_form):
         user = self.request.user
         return render(self.request, "fuelfare/account.html", {
             "account_form": account_form,
-            "password_form": password_form,
+            "settings_form": settings_form,
+            "themes": DriverSettings.Theme.choices,
             "totals": trip_totals(user),
             "car_count": user.garage_vehicles.count(),
+            "places": TripForm.places(),
         })
 
     def get(self, request):
-        return self.show(AccountForm(instance=request.user), PasswordChangeForm(request.user))
+        return self.show(
+            AccountForm(instance=request.user),
+            DriverSettingsForm(instance=get_settings(request.user)),
+        )
 
     def post(self, request):
-        # A separate copy, so a rejected username never shows up in the top bar.
+        # A separate copy, so a rejected username never shows up on the page.
         user = get_user_model().objects.get(pk=request.user.pk)
         account_form = AccountForm(request.POST, instance=user)
-        changing_password = any(request.POST.get(name) for name in PasswordChangeForm.base_fields)
-        password_form = PasswordChangeForm(user, request.POST if changing_password else None)
-
-        if account_form.is_valid() and (not changing_password or password_form.is_valid()):
-            account_form.save()
-            if changing_password:
-                password_form.save()
-                update_session_auth_hash(request, user)  # stay logged in
+        settings_form = DriverSettingsForm(request.POST, instance=get_settings(user))
+        if account_form.is_valid() and settings_form.is_valid():
+            with transaction.atomic():
+                account_form.save()
+                settings_form.save()
             messages.success(request, "Your changes are saved.")
             return redirect("account")
-        return self.show(account_form, password_form)
+        return self.show(account_form, settings_form)
+
+
+class ThemeView(LoginRequiredMixin, View):
+    """Saves light or dark mode as soon as it's picked."""
+
+    http_method_names = ["post"]
+
+    def post(self, request):
+        theme = request.POST.get("theme")
+        if theme not in DriverSettings.Theme.values:
+            return HttpResponseBadRequest("Pick light, dark, or match my device.")
+        DriverSettings.objects.update_or_create(user=request.user, defaults={"theme": theme})
+        response = redirect("account")
+        # Keeps the same colours on this device after logging out.
+        response.set_cookie("theme", theme, max_age=60 * 60 * 24 * 365, samesite="Lax")
+        return response
+
+
+class ResetPasswordView(PasswordChangeView):
+    template_name = "fuelfare/password.html"
+    success_url = reverse_lazy("account")
+
+    def form_valid(self, form):
+        messages.success(self.request, "Your password is changed.")
+        return super().form_valid(form)
+
+
+class DeleteAccountView(LoginRequiredMixin, FormView):
+    """Deletes the driver after they type their password.
+
+    Admin accounts can't be deleted here, so nobody locks themselves out of the admin site.
+    """
+
+    form_class = DeleteAccountForm
+    template_name = "fuelfare/account_delete.html"
+
+    def get_form_kwargs(self):
+        return {**super().get_form_kwargs(), "user": self.request.user}
+
+    def form_valid(self, form):
+        user = self.request.user
+        if user.is_staff:
+            form.add_error(None, "Admin accounts can only be deleted in the admin site.")
+            return self.form_invalid(form)
+        pk = user.pk
+        logout(self.request)
+        delete_account(get_user_model().objects.get(pk=pk))
+        messages.success(self.request, "Your account is deleted.")
+        return redirect("home")
 
 
 class ContactView(CreateView):
