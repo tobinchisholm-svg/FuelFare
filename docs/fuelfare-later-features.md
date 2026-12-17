@@ -10,7 +10,7 @@
 - FuelFare turns that into litres using the car's tank size, and fills in the box.
 - Typing the litres still works.
 
-**Chosen design:** Option A, the needle gauge (Tobin picked it Dec 16, 2026). Drag the needle or use the slider under it. Mockups, including dark mode: https://claude.ai/artifact/7nYxZwSpX1iEeqDvNFxVT2
+**Chosen design:** Option A, the needle gauge (Tobin picked it Dec 16, 2026). Drag the needle or use the slider under it. Mockups, including dark mode: 
 
 **To decide before building:**
 - What to do when the car has no tank size saved. Suggested: ask for it in the popup, since litres can't be worked out without it.
