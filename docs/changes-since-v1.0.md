@@ -25,7 +25,7 @@ v1.0 was released on December 14, 2026 (tag `v1.0.0`, image `fuelfare:1.0`). Eve
 
 ## Tests
 
-The suite grew from 15 tests to 93. Run it with `docker compose exec web python manage.py test`.
+The suite grew from 15 tests to 103. Run it with `docker compose exec web python manage.py test`.
 
 ## Data and tools used
 

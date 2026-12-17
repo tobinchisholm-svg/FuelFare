@@ -26,7 +26,7 @@ docker compose exec web python manage.py load_places
 docker compose exec web python manage.py load_vehicles
 docker compose exec web python manage.py update_prices
 
-# 4. Check it. Expect 93 tests, OK.
+# 4. Check it. Expect 103 tests, OK.
 docker compose exec web python manage.py test
 ```
 
@@ -73,6 +73,7 @@ To give people a link in place of running it themselves, see [put it online](doc
 | Create account | `/accounts/signup/` | Logs the new driver in and takes them to add their first car. |
 | Account | `/account/` | Light and dark mode, details, home town, usual car, password reset and account deletion. |
 | Help, Contact | `/help/`, `/contact/` | Contact messages are read in the admin site. |
+| Updates | `/admin/fuelfare/update/` | Superusers only. Buttons to check for new gas prices and reload places or vehicles, and how the last run of each went. |
 | Trip history | `/trips/` | List, view, edit and delete your own trips. Changing the route recalculates the zone, price and cost. |
 | Ownership | All driver pages | Drivers must log in and can only see or change their own trips and garage. Anyone else's records return 404. |
 | Data integrity | Database | Unique and check constraints, protected foreign keys, and transactions back up every business rule. |
@@ -178,7 +179,7 @@ The [user guide](docs/user-guide.md) covers every workflow and validation messag
 docker compose exec web python manage.py test
 ```
 
-The suite has 93 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The v1.0 matrix, and how it relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests). The rest cover what was [added after v1.0](docs/changes-since-v1.0.md).
+The suite has 103 tests in `fuelfare/tests.py`. The original 15 cover valid and invalid input, business-rule rejections, transaction commit and rollback, ownership (authorized and unauthorized), database constraints, cascade deletes, and a regression test for a fixed defect. The v1.0 matrix, and how it relates to the Milestone 3 QA report, is in the [release manifest](docs/release-manifest.md#automated-tests). The rest cover what was [added after v1.0](docs/changes-since-v1.0.md).
 
 Django creates a separate `test_<POSTGRES_DB>` database for each run and destroys it afterwards. Your data isn't touched.
 

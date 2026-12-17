@@ -1,0 +1,63 @@
+{% extends "admin/base_site.html" %}
+{% load humanize %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .update { max-width: 640px; margin-bottom: 20px; padding: 16px 20px; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .update h2 { margin: 0 0 8px; padding: 0; background: none; color: var(--body-fg); font-size: 1rem; }
+  .update p { margin: 0 0 8px; }
+  .update .failed { color: var(--error-fg); }
+  .update button { margin-top: 4px; padding: 10px 15px; }
+  .update button[disabled] { opacity: .6; cursor: wait; }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Updates</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <section class="update">
+    <h2>Gas prices</h2>
+    <p>{% if price_week %}FuelFare has prices for the week of <strong>{{ price_week|date:"F j, Y" }}</strong>.{% else %}There are no gas prices yet.{% endif %}</p>
+    {% include "admin/update_status.html" with update=prices %}
+    <p class="help">FuelFare also checks every 3 hours while it's running. New prices come out on Fridays.</p>
+    <form method="post" action="{% url 'admin:fuelfare_update_run' 'prices' %}">{% csrf_token %}
+      <button class="button">Check for new prices</button>
+    </form>
+  </section>
+
+  <section class="update">
+    <h2>Places</h2>
+    <p><strong>{{ place_count|intcomma }}</strong> Nova Scotia communities.</p>
+    {% include "admin/update_status.html" with update=places %}
+    <p class="help">Reloads <code>fuelfare/data/ns_places.csv</code>. Only needed after that file changes. It replaces zone changes made in the admin site.</p>
+    <form method="post" action="{% url 'admin:fuelfare_update_run' 'places' %}">{% csrf_token %}
+      <button class="button">Reload places</button>
+    </form>
+  </section>
+
+  <section class="update">
+    <h2>Vehicles</h2>
+    <p><strong>{{ vehicle_count|intcomma }}</strong> vehicles in the catalogue.</p>
+    {% include "admin/update_status.html" with update=vehicles %}
+    <p class="help">Reloads the files in <code>fuelfare/data/vehicles/</code>. Only needed after adding a new model year. It can take a minute or two online.</p>
+    <form method="post" action="{% url 'admin:fuelfare_update_run' 'vehicles' %}">{% csrf_token %}
+      <button class="button">Reload vehicles</button>
+    </form>
+  </section>
+</div>
+<script>
+  // One update at a time, and show that it's working.
+  const buttons = document.querySelectorAll(".update button");
+  for (const form of document.querySelectorAll(".update form")) {
+    form.addEventListener("submit", () => {
+      form.querySelector("button").textContent = "Working…";
+      for (const button of buttons) button.disabled = true;
+    });
+  }
+  // The Back button can bring back the page with its buttons still off.
+  addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
+</script>
+{% endblock %}

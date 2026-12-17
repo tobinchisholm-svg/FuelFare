@@ -15,19 +15,20 @@ column are close to a zone boundary, so their zone is a best estimate.
 import csv
 from pathlib import Path
 
-from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from fuelfare.models import PriceZone, ZoneArea
+from fuelfare.models import PriceZone, Update, ZoneArea
+from fuelfare.updates import UpdateCommand
 
 PLACES_FILE = Path(__file__).resolve().parents[2] / "data" / "ns_places.csv"
 
 
-class Command(BaseCommand):
+class Command(UpdateCommand):
+    kind = Update.Kind.PLACES
     help = "Load Nova Scotia communities and their price zones."
 
     @transaction.atomic
-    def handle(self, *args, **options):
+    def update(self, **options):
         with PLACES_FILE.open(encoding="utf-8-sig", newline="") as file:
             places = list(csv.DictReader(file))
 
@@ -49,4 +50,4 @@ class Command(BaseCommand):
             unique_fields=["province", "county", "community"],
             update_fields=["zone", "latitude", "longitude"],
         )
-        self.stdout.write(self.style.SUCCESS(f"{len(places)} places loaded."))
+        return f"{len(places)} places loaded."

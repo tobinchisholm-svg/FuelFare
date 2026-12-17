@@ -1,0 +1,8 @@
+{% extends "admin/index.html" %}
+
+{% block content %}
+{% if user.is_superuser %}
+<p><a class="button" style="display: inline-block; padding: 10px 15px" href="{% url 'admin:fuelfare_update_changelist' %}">Update gas prices, places and vehicles</a></p>
+{% endif %}
+{{ block.super }}
+{% endblock %}

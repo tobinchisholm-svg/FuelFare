@@ -15,6 +15,7 @@ from django.urls import reverse
 
 from .board_prices import BoardPriceError, parse_prices
 from .driving import wait_for_turn
+from .management.commands import start_online
 from .models import (
     ContactMessage,
     DrivingRoute,
@@ -24,6 +25,7 @@ from .models import (
     PriceZone,
     Trip,
     TripFuelStop,
+    Update,
     Vehicle,
     ZoneArea,
 )
@@ -1041,3 +1043,90 @@ class SignUpTests(FuelFareTestCase):
     def test_logged_in_drivers_are_sent_home(self):
         self.client.login(username="driver", password="test-pass-123")
         self.assertRedirects(self.client.get(self.url), reverse("home"))
+
+
+class UpdatesPageTests(FuelFareTestCase):
+    """The Updates page in the admin site, and the online admin login."""
+
+    page = "/admin/fuelfare/update/"
+    download = "fuelfare.management.commands.update_prices.download_pdf"
+    to_text = "fuelfare.management.commands.update_prices.pdf_to_text"
+
+    def setUp(self):
+        self.boss = get_user_model().objects.create_superuser("boss", password="test-pass-123")
+        self.client.force_login(self.boss)
+
+    def run_update(self, kind):
+        return self.client.post(f"{self.page}run/{kind}/", follow=True)
+
+    def test_price_button_saves_the_new_prices(self):
+        with patch(self.download), patch(self.to_text, return_value=BoardPriceTests.sample):
+            response = self.run_update("prices")
+            self.assertContains(response, "18 prices saved.")
+            # Pressing it again changes nothing.
+            self.assertContains(self.run_update("prices"), "Already up to date.")
+        self.assertEqual(GasPrice.objects.filter(source="import").count(), 18)
+
+    def test_failed_check_is_shown_and_keeps_the_old_prices(self):
+        before = list(GasPrice.objects.values())
+        with patch(self.download, side_effect=BoardPriceError("The site is down.")):
+            response = self.run_update("prices")
+        self.assertContains(response, "Last run failed")
+        self.assertContains(response, "The site is down. No prices were changed.")
+        self.assertEqual(list(GasPrice.objects.values()), before)
+
+    def test_failure_keeps_the_last_time_it_worked(self):
+        with patch(self.download), patch(self.to_text, return_value=BoardPriceTests.sample):
+            self.run_update("prices")
+        worked = Update.objects.get(kind="prices").last_worked
+        with patch(self.download, side_effect=BoardPriceError("Down.")):
+            self.run_update("prices")
+        update = Update.objects.get(kind="prices")
+        self.assertFalse(update.worked)
+        self.assertEqual(update.last_worked, worked)
+
+    def test_automatic_checks_show_on_the_page(self):
+        with patch(self.download, side_effect=BoardPriceError("Down.")):
+            with self.assertRaises(CommandError):
+                call_command("update_prices", stdout=StringIO())
+        self.assertContains(self.client.get(self.page), "Last run failed")
+
+    def test_dry_run_leaves_no_record(self):
+        with patch(self.download), patch(self.to_text, return_value=BoardPriceTests.sample):
+            call_command("update_prices", dry_run=True, stdout=StringIO())
+        self.assertFalse(Update.objects.exists())
+
+    def test_places_button(self):
+        self.assertContains(self.run_update("places"), "places loaded.")
+        self.assertGreater(ZoneArea.objects.count(), 2000)
+
+    def test_only_superusers_can_use_it(self):
+        staff = get_user_model().objects.create_user("staff", password="x", is_staff=True)
+        for user, status in [(staff, 403), (self.driver, 302), (None, 302)]:
+            self.client.logout()
+            if user:
+                self.client.force_login(user)
+            self.assertEqual(self.client.get(self.page).status_code, status)
+            response = self.client.post(f"{self.page}run/places/")
+            self.assertEqual(response.status_code, status)
+        self.assertFalse(Update.objects.exists())
+
+    def test_updates_need_the_button(self):
+        self.assertEqual(self.client.get(f"{self.page}run/places/").status_code, 405)
+        self.assertEqual(self.client.post(f"{self.page}run/nope/").status_code, 404)
+
+    def set_up_admin(self, password, demo=""):
+        environ = {"FUELFARE_ADMIN_PASSWORD": password, "FUELFARE_DEMO_PASSWORD": demo}
+        with patch.dict("os.environ", environ):
+            start_online.Command(stdout=StringIO()).set_up_admin()
+        return get_user_model().objects.filter(username="fuelfare_admin").first()
+
+    def test_online_admin_login(self):
+        admin = self.set_up_admin("Long-Enough-Pass-1")
+        self.assertTrue(admin.is_superuser and admin.is_staff)
+        self.assertTrue(admin.check_password("Long-Enough-Pass-1"))
+        self.assertTrue(self.set_up_admin("A-Newer-Pass-2").check_password("A-Newer-Pass-2"))
+
+    def test_online_admin_needs_a_good_password(self):
+        for password, demo in [("", ""), ("password", ""), ("Shared-Pass-12", "Shared-Pass-12")]:
+            self.assertIsNone(self.set_up_admin(password, demo))

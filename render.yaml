@@ -17,6 +17,9 @@ services:
       # Render asks for this one. It's the password for the sample drivers.
       - key: FUELFARE_DEMO_PASSWORD
         sync: false
+      # And this one, for the admin site. The username is fuelfare_admin.
+      - key: FUELFARE_ADMIN_PASSWORD
+        sync: false
 
 databases:
   - name: fuelfare-db

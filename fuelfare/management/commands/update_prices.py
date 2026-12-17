@@ -13,21 +13,23 @@ FuelFare keeps using the prices it has.
 """
 from pathlib import Path
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import CommandError
 from django.db import transaction
 
 from fuelfare.board_prices import BoardPriceError, download_pdf, parse_prices, pdf_to_text
-from fuelfare.models import FuelType, GasPrice, PriceZone
+from fuelfare.models import FuelType, GasPrice, PriceZone, Update
+from fuelfare.updates import UpdateCommand
 
 
-class Command(BaseCommand):
+class Command(UpdateCommand):
+    kind = Update.Kind.PRICES
     help = "Save the current gas prices from the Nova Scotia Energy Board's PDF."
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true", help="Don't save anything.")
         parser.add_argument("--file", type=Path, help="Read this PDF instead of downloading.")
 
-    def handle(self, *args, **options):
+    def update(self, **options):
         try:
             pdf = options["file"].read_bytes() if options["file"] else download_pdf()
             effective, prices = parse_prices(pdf_to_text(pdf))
@@ -40,12 +42,9 @@ class Command(BaseCommand):
 
         if options["dry_run"]:
             self.stdout.write("Dry run: nothing was saved.")
-            return
+            return None
         changed = self.save(effective, prices)
-        if changed:
-            self.stdout.write(self.style.SUCCESS(f"{changed} prices saved."))
-        else:
-            self.stdout.write(self.style.SUCCESS("Already up to date."))
+        return f"{changed} prices saved." if changed else "Already up to date."
 
     @transaction.atomic
     def save(self, effective, prices):

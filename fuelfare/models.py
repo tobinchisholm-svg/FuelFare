@@ -519,3 +519,24 @@ class DrivingRoute(models.Model):
 
     def __str__(self):
         return f"{self.km} km, {self.minutes} min"
+
+
+# Update
+# What it is: how the last gas price, place, or vehicle update went.
+# What it does: fills in the Updates page in the admin site, including for the
+# gas price checks that run by themselves.
+# Rules: one row for each kind of update.
+class Update(models.Model):
+    class Kind(models.TextChoices):
+        PRICES = "prices", "Gas prices"
+        PLACES = "places", "Places"
+        VEHICLES = "vehicles", "Vehicles"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices, unique=True)
+    last_run = models.DateTimeField()
+    last_worked = models.DateTimeField(null=True, blank=True)
+    worked = models.BooleanField()
+    message = models.TextField()
+
+    def __str__(self):
+        return self.get_kind_display()

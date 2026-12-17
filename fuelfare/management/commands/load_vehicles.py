@@ -15,10 +15,11 @@ import csv
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import CommandError
 from django.db import transaction
 
-from fuelfare.models import FuelType, Vehicle
+from fuelfare.models import FuelType, Update, Vehicle
+from fuelfare.updates import UpdateCommand
 
 VEHICLES_FOLDER = Path(__file__).resolve().parents[2] / "data" / "vehicles"
 
@@ -55,11 +56,12 @@ def build_vehicle(row, fuel_types):
     )
 
 
-class Command(BaseCommand):
+class Command(UpdateCommand):
+    kind = Update.Kind.VEHICLES
     help = "Load vehicles from Natural Resources Canada's fuel consumption ratings."
 
     @transaction.atomic
-    def handle(self, *args, **options):
+    def update(self, **options):
         files = sorted(VEHICLES_FOLDER.glob("*.csv"))
         if not files:
             raise CommandError(f"No CSV files found in {VEHICLES_FOLDER}.")
@@ -102,6 +104,4 @@ class Command(BaseCommand):
             if tuple(getattr(sample, field) for field in KEY_FIELDS) not in vehicles:
                 sample.delete()
 
-        self.stdout.write(self.style.SUCCESS(
-            f"{len(vehicles)} vehicles loaded. {skipped} ethanol and natural gas rows skipped."
-        ))
+        return f"{len(vehicles)} vehicles loaded. {skipped} ethanol and natural gas rows skipped."
